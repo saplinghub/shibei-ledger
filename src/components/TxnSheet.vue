@@ -32,7 +32,8 @@ import { centsToInputValue, parseYuanToCents, sanitizeAmountInput } from '@/lib/
 import { queries } from '@/lib/queries'
 import { useTxnSheet } from '@/composables/useTxnSheet'
 import { openImageOcr } from '@/composables/useImageOcr'
-import { ScanLine } from '@lucide/vue'
+import { formatYuanWithSymbol } from '@/lib/money'
+import { Pencil, ScanLine } from '@lucide/vue'
 import { useLedgerStore } from '@/stores/ledger'
 import type { TransactionKind } from '@shared/domain'
 
@@ -50,6 +51,64 @@ const note = ref('')
 const saving = ref(false)
 const confirmingDelete = ref(false)
 const blockedDialogOpen = ref(false)
+/** 查看已有订单时默认展示完整详情，点击「修改这笔」再进入编辑与数字键盘态 */
+const editMode = ref(false)
+const showDetailView = computed(() => editing.value !== null && !editMode.value)
+
+function formatDetailTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+const detailCategoryPath = computed(() => {
+  const txn = editing.value
+  if (!txn) return '未分类'
+  if (txn.kind === 'transfer') return '账户转账'
+  if (txn.parentCategoryName && txn.categoryName) return `${txn.parentCategoryName} > ${txn.categoryName}`
+  return txn.categoryName ?? txn.parentCategoryName ?? '未分类'
+})
+
+const detailAccountLabel = computed(() => {
+  const txn = editing.value
+  if (!txn) return '未指定'
+  if (txn.kind === 'transfer') {
+    return `${txn.accountName ?? '未指定'} → ${txn.toAccountName ?? '未指定'}`
+  }
+  return txn.accountName ?? '未指定账户'
+})
+
+const detailKindLabel = computed(() => {
+  const k = editing.value?.kind ?? kind.value
+  return KINDS.find((item) => item.value === k)?.label ?? '支出'
+})
+
+function enterEditMode(): void {
+  if (!editing.value) return
+  const txn = editing.value
+  kind.value = txn.kind
+  amountInput.value = centsToInputValue(txn.amountCents)
+  categoryId.value = txn.categoryId
+  accountId.value = txn.accountId
+  toAccountId.value = txn.toAccountId
+  occurredOn.value = txn.occurredOn
+  note.value = txn.note
+  editMode.value = true
+}
+
+function cancelEditMode(): void {
+  if (!editing.value) return
+  const txn = editing.value
+  kind.value = txn.kind
+  amountInput.value = centsToInputValue(txn.amountCents)
+  categoryId.value = txn.categoryId
+  accountId.value = txn.accountId
+  toAccountId.value = txn.toAccountId
+  occurredOn.value = txn.occurredOn
+  note.value = txn.note
+  editMode.value = false
+}
 
 const categoryPickerOpen = ref(false)
 const accountPickerOpen = ref(false)
@@ -93,11 +152,13 @@ watch(open, (isOpen) => {
     transferPickerOpen.value = false
     confirmingDelete.value = false
     blockedDialogOpen.value = false
+    editMode.value = false
     return
   }
 
   if (editing.value) {
     const txn = editing.value
+    editMode.value = false
     kind.value = txn.kind
     amountInput.value = centsToInputValue(txn.amountCents)
     categoryId.value = txn.categoryId
@@ -108,6 +169,8 @@ watch(open, (isOpen) => {
     void ledger.ensure()
     return
   }
+
+  editMode.value = false
 
   kind.value = 'expense'
   amountInput.value = ''
@@ -129,6 +192,7 @@ watch(open, (isOpen) => {
 
 /** 支出与收入切换时清空不匹配的分类；转账提交时不携带分类。 */
 watch(kind, (next, previous) => {
+  if (editing.value && !editMode.value) return
   const isCategoryKind = (value: TransactionKind) => value !== 'transfer'
   if (isCategoryKind(next) && isCategoryKind(previous) && next !== previous) {
     categoryId.value = null
@@ -240,8 +304,8 @@ async function save(): Promise<void> {
 
   try {
     if (editing.value) {
-      // 编辑不允许更改类型，服务端 PATCH 同样限制。
       await queries.updateTransaction(editing.value.id, {
+        kind: payload.kind,
         amountCents: payload.amountCents,
         occurredOn: payload.occurredOn,
         categoryId: payload.categoryId,
@@ -302,11 +366,82 @@ async function remove(): Promise<void> {
       side="bottom"
       class="flex flex-col gap-0 p-0 pb-[env(safe-area-inset-bottom)]"
     >
+      <!-- 已有账目：默认展示完整订单详情，点击底部「修改这笔」才展开编辑表单与数字键盘 -->
+      <template v-if="showDetailView && editing">
+        <SheetHeader class="px-5 pt-4 pb-3 pr-14 text-left">
+          <div class="flex items-center gap-2">
+            <SheetTitle class="font-mono text-[0.9375rem] font-medium tracking-[0.06em] text-ink">
+              账单详情
+            </SheetTitle>
+            <span class="rounded-full border border-rule bg-paper-sunk px-2 py-0.5 text-[0.6875rem] leading-none text-ink-soft">
+              {{ detailKindLabel }}
+            </span>
+          </div>
+          <SheetDescription class="sr-only">查看完整订单详情，点击底部按钮可修改或删除</SheetDescription>
+        </SheetHeader>
+
+        <div class="max-h-[65dvh] overflow-y-auto px-5 pb-4">
+          <div class="border-y border-rule-soft py-4 text-center">
+            <p class="num text-[2.25rem] leading-none font-medium tracking-tight text-ink">
+              {{ editing.kind === 'expense' ? '\u2212' : editing.kind === 'income' ? '+' : '' }}{{ formatYuanWithSymbol(editing.amountCents) }}
+            </p>
+            <p class="mt-2 text-[0.875rem] text-ink-soft">{{ detailCategoryPath }}</p>
+          </div>
+
+          <dl class="divide-y divide-rule-soft text-[0.875rem]">
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="shrink-0 text-ink-faint">账户</dt>
+              <dd class="text-right text-ink">{{ detailAccountLabel }}</dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="shrink-0 text-ink-faint">交易日期</dt>
+              <dd class="num text-right text-ink">{{ editing.occurredOn }}</dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="shrink-0 text-ink-faint">记录时间</dt>
+              <dd class="num text-right text-[0.8125rem] text-ink-soft">{{ formatDetailTime(editing.createdAt) }}</dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="shrink-0 text-ink-faint">备注</dt>
+              <dd class="min-w-0 break-words text-right leading-relaxed text-ink">
+                {{ editing.note || '无备注' }}
+              </dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="shrink-0 text-ink-faint">来源</dt>
+              <dd class="text-right text-ink-soft">{{ editing.recurringRuleId ? '周期记账' : '手工 / 识图' }}</dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="shrink-0 text-ink-faint">记录 ID</dt>
+              <dd class="font-mono text-right text-[0.75rem] text-ink-faint">{{ editing.id.slice(0, 8) }}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="flex items-center gap-2 border-t border-ink px-5 py-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            class="shrink-0 text-ink"
+            aria-label="删除这一笔"
+            @click="confirmingDelete = true"
+          >
+            <Trash2 :size="18" :stroke-width="1.75" aria-hidden="true" />
+          </Button>
+          <Button class="flex-1" size="lg" @click="enterEditMode">
+            <Pencil :size="16" :stroke-width="2" aria-hidden="true" />
+            修改这笔
+          </Button>
+        </div>
+      </template>
+
+      <!-- 新建或编辑模式 -->
+      <template v-else>
       <SheetHeader class="px-5 pt-4 pb-0 pr-14 text-left">
         <SheetTitle class="sr-only">{{ editing ? '修改这笔' : '记一笔' }}</SheetTitle>
         <SheetDescription class="sr-only">填写金额与分类，然后保存到账簿</SheetDescription>
 
-        <SegmentedControl v-if="!editing" v-model="kind" :options="KINDS" label="记账类型" id-prefix="txn" />
+        <SegmentedControl v-model="kind" :options="KINDS" label="记账类型" id-prefix="txn" />
 
         <button
           v-if="!editing"
@@ -317,11 +452,6 @@ async function remove(): Promise<void> {
           <ScanLine :size="14" :stroke-width="2" aria-hidden="true" />
           <span>上传 / 粘贴账单截图识图记账</span>
         </button>
-
-        <p v-else class="pb-2 font-mono text-[0.875rem] tracking-wide text-ink">
-          修改{{ KINDS.find((k) => k.value === kind)?.label }}
-          <span class="ml-2 text-[0.75rem] tracking-normal text-ink-faint">不可改类型</span>
-        </p>
       </SheetHeader>
 
       <!-- 分录行：事由在左，金额在右-->
@@ -383,7 +513,7 @@ async function remove(): Promise<void> {
         <input
           v-model="note"
           type="text"
-          maxlength="60"
+          maxlength="200"
           placeholder="备注"
           aria-label="备注"
           class="w-full bg-transparent py-2.5 text-base text-ink placeholder:text-ink-faint focus-visible:shadow-[inset_0_-2px_0_var(--ink)] focus-visible:outline-none"
@@ -424,19 +554,20 @@ async function remove(): Promise<void> {
       <div class="flex items-center gap-2 border-t border-ink px-5 py-3">
         <Button
           v-if="editing"
-          variant="ghost"
-          size="icon"
-          class="shrink-0 text-ink"
-          aria-label="删除这一笔"
-          @click="confirmingDelete = true"
+          variant="outline"
+          size="lg"
+          class="shrink-0"
+          :disabled="saving"
+          @click="cancelEditMode"
         >
-          <Trash2 :size="18" :stroke-width="1.75" aria-hidden="true" />
+          取消
         </Button>
 
         <Button class="flex-1" size="lg" :disabled="saveDisabled" @click="save">
           {{ saving ? '正在保存' : editing ? '保存修改' : '记下这笔' }}
         </Button>
       </div>
+      </template>
     </SheetContent>
   </Sheet>
 
