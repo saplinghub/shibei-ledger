@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 账目编辑面板，金额、分类、账户与日期分栏显示。 */
 import { ChevronRight, Trash2 } from '@lucide/vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import AccountPicker from '@/components/AccountPicker.vue'
 import CategoryPicker from '@/components/CategoryPicker.vue'
@@ -87,19 +87,29 @@ const detailKindLabel = computed(() => {
 const showOcrRaw = ref(false)
 const showReceiptImage = ref(false)
 const receiptZoomOpen = ref(false)
-const receiptPreviewEl = ref<HTMLElement | null>(null)
+const detailScrollEl = ref<HTMLElement | null>(null)
+const receiptImgLoading = ref(false)
 
-function scrollReceiptIntoView(): void {
-  void nextTick(() => {
-    receiptPreviewEl.value?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+function scrollDetailToBottom(): void {
+  requestAnimationFrame(() => {
+    const el = detailScrollEl.value
+    if (!el) return
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   })
 }
 
 function toggleReceiptImage(): void {
   showReceiptImage.value = !showReceiptImage.value
-  if (showReceiptImage.value) {
-    scrollReceiptIntoView()
-  }
+  receiptImgLoading.value = showReceiptImage.value
+}
+
+function onReceiptImageLoad(): void {
+  receiptImgLoading.value = false
+  scrollDetailToBottom()
+}
+
+function onReceiptImageError(): void {
+  receiptImgLoading.value = false
 }
 const detailOccurredLabel = computed(() => {
   const txn = editing.value
@@ -410,7 +420,7 @@ async function remove(): Promise<void> {
           <SheetDescription class="sr-only">查看完整订单详情，点击底部按钮可修改或删除</SheetDescription>
         </SheetHeader>
 
-        <div class="max-h-[65dvh] overflow-y-auto px-5 pb-4">
+        <div ref="detailScrollEl" class="max-h-[65dvh] overflow-y-auto px-5 pb-4">
           <div class="border-y border-rule-soft py-4 text-center">
             <p class="num text-[2.25rem] leading-none font-medium tracking-tight text-ink">
               {{ editing.kind === 'expense' ? '\u2212' : editing.kind === 'income' ? '+' : '' }}{{ formatYuanWithSymbol(editing.amountCents) }}
@@ -480,19 +490,30 @@ async function remove(): Promise<void> {
             </div>
             <button
               v-if="showReceiptImage && editing.receiptImageKey"
-              ref="receiptPreviewEl"
               type="button"
               class="group relative block w-full overflow-hidden rounded-[var(--radius-control)] border border-rule bg-paper-sunk focus:outline-none focus:ring-1 focus:ring-ink"
               aria-label="放大查看账单原图"
               @click="receiptZoomOpen = true"
             >
+              <div
+                v-if="receiptImgLoading"
+                class="flex h-40 items-center justify-center text-[0.75rem] text-ink-faint"
+              >
+                正在加载原图…
+              </div>
               <img
                 :src="`/api/transactions/${editing.id}/receipt`"
                 alt="账单原图"
+                decoding="async"
                 class="max-h-96 w-full cursor-zoom-in object-contain"
-                @load="scrollReceiptIntoView"
+                :class="receiptImgLoading ? 'h-0 opacity-0' : 'opacity-100 transition-opacity duration-150'"
+                @load="onReceiptImageLoad"
+                @error="onReceiptImageError"
               />
-              <span class="pointer-events-none absolute right-2 bottom-2 rounded-full bg-black/60 px-2 py-0.5 text-[0.6875rem] leading-none text-white">
+              <span
+                v-if="!receiptImgLoading"
+                class="pointer-events-none absolute right-2 bottom-2 rounded-full bg-black/60 px-2 py-0.5 text-[0.6875rem] leading-none text-white"
+              >
                 点击放大
               </span>
             </button>
@@ -711,26 +732,31 @@ async function remove(): Promise<void> {
   <Teleport to="body">
     <div
       v-if="receiptZoomOpen && editing?.receiptImageKey"
-      class="fixed inset-0 z-[100] flex items-center justify-center bg-black/92 p-4"
+      class="pointer-events-auto fixed inset-0 z-[200] flex items-center justify-center bg-black/92 p-3"
       role="dialog"
       aria-modal="true"
       aria-label="放大查看账单原图"
-      @click.self="receiptZoomOpen = false"
+      @pointerdown.stop
+      @click.stop.prevent="receiptZoomOpen = false"
     >
       <button
         type="button"
-        class="fixed top-[max(1rem,env(safe-area-inset-top))] right-4 z-[101] flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition-colors hover:bg-white/25"
+        class="pointer-events-auto fixed top-[max(1rem,env(safe-area-inset-top))] right-4 z-[201] flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition-colors hover:bg-white/25"
         aria-label="关闭大图"
-        @click="receiptZoomOpen = false"
+        @pointerdown.stop
+        @click.stop.prevent="receiptZoomOpen = false"
       >
         <X :size="20" :stroke-width="2" aria-hidden="true" />
       </button>
       <img
         :src="`/api/transactions/${editing.id}/receipt`"
         alt="账单原图"
+        decoding="async"
         class="max-h-full max-w-full cursor-zoom-out rounded object-contain select-none"
-        @click="receiptZoomOpen = false"
       />
+      <span class="pointer-events-none fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-[0.75rem] leading-none text-white/90">
+        轻点任意处还原
+      </span>
     </div>
   </Teleport>
 </template>
