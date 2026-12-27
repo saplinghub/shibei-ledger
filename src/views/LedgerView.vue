@@ -4,6 +4,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import DayReceipt from '@/components/DayReceipt.vue'
 import { ChevronDown, Search, X } from '@lucide/vue'
 import MonthSwitcher from '@/components/MonthSwitcher.vue'
+import ImageOcrButton from '@/components/ImageOcrButton.vue'
 import ReceiptPaper from '@/components/receipt/ReceiptPaper.vue'
 import DisclosurePanel from '@/components/DisclosurePanel.vue'
 import ReceiptRule from '@/components/receipt/ReceiptRule.vue'
@@ -227,6 +228,7 @@ function showMore(): void {
         流水
       </h1>
       <div class="flex items-center gap-1.5">
+        <ImageOcrButton />
         <button
           type="button"
           class="flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] border transition-colors"

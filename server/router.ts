@@ -14,6 +14,7 @@ import category from './categories/[id].ts'
 import cronRun from './cron/run.ts'
 import exportData from './export.ts'
 import health from './health.ts'
+import ocrSettings from './ocr-settings/index.ts'
 import offline from './offline.ts'
 import recurring from './recurring/index.ts'
 import recurringRule from './recurring/[id].ts'
@@ -22,6 +23,7 @@ import stats from './stats.ts'
 import summary from './summary.ts'
 import transactions from './transactions/index.ts'
 import ocrTransaction from './transactions/ocr.ts'
+import ocrImageTransaction from './transactions/ocr-image.ts'
 import transaction from './transactions/[id].ts'
 import { json, type ApiRequest, type ApiResponse, type Handler } from './_lib/http.ts'
 
@@ -37,6 +39,7 @@ const exactRoutes = new Map<string, Handler>([
   ['cron', cronRun],
   ['export', exportData],
   ['health', health],
+  ['ocr-settings', ocrSettings],
   ['offline', offline],
   ['recurring', recurring],
   ['recurring/run', runRecurring],
@@ -44,6 +47,7 @@ const exactRoutes = new Map<string, Handler>([
   ['summary', summary],
   ['transactions', transactions],
   ['transactions/ocr', ocrTransaction],
+  ['transactions/ocr-image', ocrImageTransaction],
 ])
 
 const resourceRoutes = new Map<string, Handler>([

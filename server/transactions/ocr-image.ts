@@ -1,0 +1,113 @@
+/** 图片识图记账接口：接收账单截图 base64，先调用百度 OCR 提取文字，再交由已启用的 AI 渠道解析入账。 */
+import { z } from 'zod'
+import { transactions } from '../../db/schema.ts'
+import { loadActiveAiChannel, loadActiveCatalog } from '../_lib/ai-channels.ts'
+import { readSession, verifyAccessKey } from '../_lib/auth.ts'
+import { recognizeImageWithBaiduOcr } from '../_lib/baidu-ocr.ts'
+import { db } from '../_lib/db.ts'
+import { buildOcrSummary, extractBillFromOcr } from '../_lib/ocr-bill.ts'
+import { todayInAppZone } from '../_lib/period.ts'
+import { loadTransaction } from '../_lib/queries.ts'
+import { assertLoginAllowed, recordLoginFailure, recordLoginSuccess } from '../_lib/rate-limit.ts'
+import { ApiError, json, parseBody, route, type ApiRequest, type ApiResponse } from '../_lib/route.ts'
+
+const ocrImageSchema = z.object({
+  imageBase64: z.string().trim().min(20, '请上传有效的图片'),
+  dryRun: z.boolean().optional().default(false),
+})
+
+function extractHeaderApiKey(req: ApiRequest): string | null {
+  const authorization = req.headers.authorization
+  if (typeof authorization === 'string') {
+    const match = authorization.match(/^Bearer\s+(.+)$/i)
+    if (match?.[1]?.trim()) return match[1].trim()
+  }
+  const headerKey = req.headers['x-api-key']
+  const single = Array.isArray(headerKey) ? headerKey[0] : headerKey
+  if (typeof single === 'string' && single.trim()) return single.trim()
+  return null
+}
+
+async function authenticate(req: ApiRequest, res: ApiResponse): Promise<void> {
+  const apiKey = extractHeaderApiKey(req)
+  if (apiKey !== null) {
+    assertLoginAllowed(req)
+    const ok = await verifyAccessKey(apiKey)
+    if (!ok) {
+      recordLoginFailure(req)
+      throw new ApiError(401, '访问密钥无效', 'unauthorized')
+    }
+    recordLoginSuccess(req)
+    return
+  }
+  const session = await readSession(req, res)
+  if (!session) {
+    throw new ApiError(401, '需要先登录或携带有效的访问密钥', 'unauthorized')
+  }
+}
+
+export default route(
+  {
+    POST: async (req, res) => {
+      await authenticate(req, res)
+      const input = parseBody(req, ocrImageSchema)
+
+      const activeChannel = await loadActiveAiChannel()
+      if (!activeChannel) {
+        throw new ApiError(400, '尚未在设置中配置并启用 AI 渠道。', 'ai_not_configured')
+      }
+
+      const ocrText = await recognizeImageWithBaiduOcr(input.imageBase64)
+      const { categories: activeCategories, accounts: activeAccounts } = await loadActiveCatalog()
+      const today = todayInAppZone()
+
+      const parsed = await extractBillFromOcr(
+        {
+          ocrText,
+          today,
+          categories: activeCategories,
+          accounts: activeAccounts,
+        },
+        { channel: activeChannel },
+      )
+
+      if (input.dryRun) {
+        json(res, 200, {
+          saved: false,
+          ocrText,
+          transaction: null,
+          parsed,
+          summary: buildOcrSummary(parsed, false),
+        })
+        return
+      }
+
+      const [created] = await db()
+        .insert(transactions)
+        .values({
+          kind: parsed.kind,
+          amountCents: parsed.amountCents,
+          occurredOn: parsed.occurredOn,
+          categoryId: parsed.kind === 'transfer' ? null : parsed.categoryId,
+          accountId: parsed.accountId,
+          toAccountId: parsed.kind === 'transfer' ? parsed.toAccountId : null,
+          note: parsed.note,
+        })
+        .returning({ id: transactions.id })
+
+      if (!created) throw new ApiError(500, '账目写入失败', 'insert_failed')
+
+      const dto = await loadTransaction(created.id)
+      if (!dto) throw new ApiError(500, '账目写入失败', 'insert_failed')
+
+      json(res, 201, {
+        saved: true,
+        ocrText,
+        transaction: dto,
+        parsed,
+        summary: buildOcrSummary(parsed, true),
+      })
+    },
+  },
+  { auth: false, errorSummary: (message) => `识图记账失败：${message}` },
+)

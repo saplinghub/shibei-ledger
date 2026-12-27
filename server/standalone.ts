@@ -10,7 +10,7 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 const DIST_DIR = path.join(ROOT, 'dist')
 const PORT = Number.parseInt(process.env.PORT ?? '3000', 10)
 const HOST = process.env.HOST ?? '0.0.0.0'
-const MAX_BODY_BYTES = 2 * 1024 * 1024
+const MAX_BODY_BYTES = 6 * 1024 * 1024
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

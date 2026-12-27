@@ -17,6 +17,17 @@ export const PWA_MANIFEST = {
   /** 状态栏配色。首版不做深色模式，所以只有一个值。 */
   theme_color: '#E8E8E8',
   categories: ['finance', 'productivity'],
+  share_target: {
+    action: '/ledger',
+    method: 'POST',
+    enctype: 'multipart/form-data',
+    params: {
+      title: 'title',
+      text: 'text',
+      url: 'url',
+      files: [{ name: 'image', accept: ['image/*'] }],
+    },
+  },
   icons: [
     { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
     { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

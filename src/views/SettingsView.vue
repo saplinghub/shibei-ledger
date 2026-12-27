@@ -23,6 +23,7 @@ import ExportSection from '@/components/settings/ExportSection.vue'
 import RecurringSection from '@/components/settings/RecurringSection.vue'
 import ThemeSection from '@/components/settings/ThemeSection.vue'
 import IconSection from '@/components/settings/IconSection.vue'
+import BaiduOcrSection from '@/components/settings/BaiduOcrSection.vue'
 
 interface HealthResponse {
   ready: boolean
@@ -332,6 +333,11 @@ async function logout(): Promise<void> {
       <!-- AI 渠道 -->
       <ReceiptPaper flush>
         <AiChannelSection />
+      </ReceiptPaper>
+
+      <!-- 百度 OCR 识图 -->
+      <ReceiptPaper>
+        <BaiduOcrSection />
       </ReceiptPaper>
 
       <!-- 导出 -->
