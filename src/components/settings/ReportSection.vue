@@ -92,6 +92,13 @@ const testingBark = ref(false)
 const clearingBark = ref(false)
 const savingSchedules = ref(false)
 const runningKind = ref<ReportKind | 'all' | null>(null)
+const barkFeedback = ref<{ ok: boolean; text: string } | null>(null)
+const runFeedback = ref<{ ok: boolean; text: string } | null>(null)
+
+function nowTimeLabel(): string {
+  const dt = new Date()
+  return `${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`
+}
 
 const enabledCount = computed(() =>
   (['daily', 'weekly', 'monthly', 'quarterly'] as ReportKind[]).filter(
@@ -173,11 +180,16 @@ async function saveBark(): Promise<void> {
 
 async function testBark(): Promise<void> {
   testingBark.value = true
+  barkFeedback.value = null
   try {
     await api.post('/api/report-settings/test', {})
+    const msg = `✓ ${nowTimeLabel()} 测试通知发送成功，请查看手机 Bark`
+    barkFeedback.value = { ok: true, text: msg }
     toast.success('测试通知已发送，请查看手机 Bark')
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : '发送测试通知失败')
+    const detail = err instanceof Error ? err.message : '发送测试通知失败'
+    barkFeedback.value = { ok: false, text: `✗ ${nowTimeLabel()} 发送失败：${detail}` }
+    toast.error(detail)
   } finally {
     testingBark.value = false
   }
@@ -215,6 +227,7 @@ async function saveSchedules(): Promise<void> {
 
 async function runNow(kinds: ReportKind[], label: string): Promise<void> {
   runningKind.value = kinds.length > 1 ? 'all' : kinds[0]!
+  runFeedback.value = null
   try {
     const res = await api.post<{
       logs: ReportLogDto[]
@@ -225,14 +238,22 @@ async function runNow(kinds: ReportKind[], label: string): Promise<void> {
     await loadLogs()
     logsOpen.value = true
     if (res.barkSent) {
-      toast.success(`${label}已生成并推送 Bark${res.merged ? '（已合并）' : ''}`)
+      const msg = `✓ ${nowTimeLabel()} ${label}已生成并推送 Bark${res.merged ? '（已合并）' : ''}`
+      runFeedback.value = { ok: true, text: msg }
+      toast.success(msg)
     } else if (res.barkError) {
-      toast.info(`${label}已生成留档（未推送：${res.barkError}）`)
+      const msg = `△ ${nowTimeLabel()} ${label}已生成留档，但推送失败：${res.barkError}`
+      runFeedback.value = { ok: false, text: msg }
+      toast.error(msg)
     } else {
-      toast.success(`${label}已生成留档`)
+      const msg = `✓ ${nowTimeLabel()} ${label}已生成留档`
+      runFeedback.value = { ok: true, text: msg }
+      toast.success(msg)
     }
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : '执行失败')
+    const detail = err instanceof Error ? err.message : '执行失败'
+    runFeedback.value = { ok: false, text: `✗ ${nowTimeLabel()} ${label}执行失败：${detail}` }
+    toast.error(detail)
   } finally {
     runningKind.value = null
   }
@@ -328,6 +349,13 @@ onMounted(() => void loadAll())
           <Trash2 :size="14" aria-hidden="true" />
         </Button>
       </div>
+      <p
+        v-if="barkFeedback"
+        class="rounded-[var(--radius-control)] border px-2.5 py-1.5 text-[0.75rem] leading-relaxed"
+        :class="barkFeedback.ok ? 'border-ink/30 bg-paper-sunk text-ink' : 'border-red-300 bg-red-50/70 text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300'"
+      >
+        {{ barkFeedback.text }}
+      </p>
     </div>
 
     <div class="my-4">
@@ -496,6 +524,13 @@ onMounted(() => void loadAll())
           {{ runningKind === 'all' ? '执行中…' : '测试合并推送（日+周）' }}
         </Button>
       </div>
+      <p
+        v-if="runFeedback"
+        class="rounded-[var(--radius-control)] border px-2.5 py-1.5 text-[0.75rem] leading-relaxed"
+        :class="runFeedback.ok ? 'border-ink/30 bg-paper-sunk text-ink' : 'border-red-300 bg-red-50/70 text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300'"
+      >
+        {{ runFeedback.text }}
+      </p>
     </div>
 
     <!-- 3. 历史记录复盘 -->

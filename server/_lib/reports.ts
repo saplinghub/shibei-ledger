@@ -75,7 +75,7 @@ let schedulerRunning = false
 /** 幂等建表，零停机兼容现有数据库。 */
 export async function ensureReportLogsTable(): Promise<void> {
   if (tableEnsured) return
-  await sql`
+  await sql()`
     CREATE TABLE IF NOT EXISTS report_logs (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       period_key text NOT NULL,
@@ -93,7 +93,7 @@ export async function ensureReportLogsTable(): Promise<void> {
       created_at timestamptz NOT NULL DEFAULT now()
     )
   `
-  await sql`
+  await sql()`
     CREATE UNIQUE INDEX IF NOT EXISTS report_logs_kind_period_unique
     ON report_logs (kind, period_key)
   `
@@ -144,7 +144,7 @@ export function sanitizeSchedules(raw: Partial<ReportSchedulesConfig> | null | u
 }
 
 export async function loadReportSchedules(): Promise<ReportSchedulesConfig> {
-  const rows = await sql`
+  const rows = await sql()`
     SELECT value FROM app_settings WHERE key = ${REPORT_SCHEDULES_KEY} LIMIT 1
   `
   const row = rows[0]
@@ -158,7 +158,7 @@ export async function loadReportSchedules(): Promise<ReportSchedulesConfig> {
 
 export async function saveReportSchedules(config: ReportSchedulesConfig): Promise<void> {
   const value = JSON.stringify(config)
-  await sql`
+  await sql()`
     INSERT INTO app_settings (key, value, updated_at)
     VALUES (${REPORT_SCHEDULES_KEY}, ${value}, now())
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
@@ -336,7 +336,7 @@ async function computeReport(
 ): Promise<ComputedReport> {
   const range = resolvePeriodRange(kind, parts, rule.quarterMode ?? 'start')
 
-  const [totalsRow] = await sql`
+  const [totalsRow] = await sql()`
     SELECT
       COALESCE(SUM(CASE WHEN kind = 'expense' THEN amount_cents ELSE 0 END), 0)::bigint AS expense_cents,
       COALESCE(SUM(CASE WHEN kind = 'income' THEN amount_cents ELSE 0 END), 0)::bigint AS income_cents,
@@ -346,7 +346,7 @@ async function computeReport(
       AND occurred_on <= ${range.to}::date
   `
 
-  const topRows = await sql`
+  const topRows = await sql()`
     SELECT
       COALESCE(p.name || '>' || c.name, c.name, '未分类') AS name,
       SUM(t.amount_cents)::bigint AS amount_cents
@@ -432,7 +432,7 @@ async function computeReport(
 }
 
 async function hasReportLog(kind: ReportKind, periodKey: string): Promise<boolean> {
-  const rows = await sql`
+  const rows = await sql()`
     SELECT 1 FROM report_logs WHERE kind = ${kind} AND period_key = ${periodKey} LIMIT 1
   `
   return rows.length > 0
@@ -497,7 +497,7 @@ export async function executeReports(
 
   const saved: ReportLogDto[] = []
   for (const r of computed) {
-    const [row] = await sql`
+    const [row] = await sql()`
       INSERT INTO report_logs (
         period_key, kind, range_from, range_to,
         expense_cents, income_cents, txn_count,
@@ -585,7 +585,7 @@ function rowToDto(row: Record<string, unknown>): ReportLogDto {
 export async function listReportLogs(limit = 20): Promise<ReportLogDto[]> {
   await ensureReportLogsTable()
   const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)))
-  const rows = await sql`
+  const rows = await sql()`
     SELECT * FROM report_logs ORDER BY created_at DESC LIMIT ${safeLimit}
   `
   return rows.map((r) => rowToDto(r))

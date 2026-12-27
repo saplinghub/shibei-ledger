@@ -95,7 +95,7 @@ export function normalizeBarkConfig(input: {
 }
 
 export async function loadBarkConfig(): Promise<BarkConfig | null> {
-  const rows = await sql`
+  const rows = await sql()`
     SELECT value FROM app_settings WHERE key = ${BARK_SETTINGS_KEY} LIMIT 1
   `
   const row = rows[0]
@@ -118,7 +118,7 @@ export async function loadBarkConfig(): Promise<BarkConfig | null> {
 
 export async function saveBarkConfig(config: BarkConfig): Promise<void> {
   const value = JSON.stringify(config)
-  await sql`
+  await sql()`
     INSERT INTO app_settings (key, value, updated_at)
     VALUES (${BARK_SETTINGS_KEY}, ${value}, now())
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
@@ -126,7 +126,7 @@ export async function saveBarkConfig(config: BarkConfig): Promise<void> {
 }
 
 export async function clearBarkConfig(): Promise<void> {
-  await sql`DELETE FROM app_settings WHERE key = ${BARK_SETTINGS_KEY}`
+  await sql()`DELETE FROM app_settings WHERE key = ${BARK_SETTINGS_KEY}`
 }
 
 export function toBarkPublicConfig(config: BarkConfig | null): BarkPublicConfig {
