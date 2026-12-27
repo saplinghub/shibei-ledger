@@ -4,6 +4,7 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppNav from '@/components/AppNav.vue'
 import TxnSheet from '@/components/TxnSheet.vue'
+import ImageOcrModal from '@/components/ImageOcrModal.vue'
 import OfflineStatus from '@/components/OfflineStatus.vue'
 import { openTxnSheet } from '@/composables/useTxnSheet'
 
@@ -60,5 +61,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
     <!-- 记账面板常驻，切页时保留输入。 -->
     <TxnSheet />
+    <!-- 全局识图记账弹窗（同时接管 Android 分享图片） -->
+    <ImageOcrModal />
   </div>
 </template>

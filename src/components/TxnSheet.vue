@@ -31,6 +31,8 @@ import { toDateKey } from '@/lib/date'
 import { centsToInputValue, parseYuanToCents, sanitizeAmountInput } from '@/lib/money'
 import { queries } from '@/lib/queries'
 import { useTxnSheet } from '@/composables/useTxnSheet'
+import { openImageOcr } from '@/composables/useImageOcr'
+import { ScanLine } from '@lucide/vue'
 import { useLedgerStore } from '@/stores/ledger'
 import type { TransactionKind } from '@shared/domain'
 
@@ -263,6 +265,11 @@ async function save(): Promise<void> {
   }
 }
 
+function openOcrFromSheet(): void {
+  open.value = false
+  openImageOcr()
+}
+
 async function remove(): Promise<void> {
   if (!editing.value) return
   saving.value = true
@@ -291,6 +298,16 @@ async function remove(): Promise<void> {
         <SheetDescription class="sr-only">填写金额与分类，然后保存到账簿</SheetDescription>
 
         <SegmentedControl v-if="!editing" v-model="kind" :options="KINDS" label="记账类型" id-prefix="txn" />
+
+        <button
+          v-if="!editing"
+          type="button"
+          class="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-rule bg-paper-sunk px-3 py-2 text-[0.8125rem] text-ink-soft transition-colors hover:border-ink hover:text-ink active:bg-rule-soft"
+          @click="openOcrFromSheet"
+        >
+          <ScanLine :size="14" :stroke-width="2" aria-hidden="true" />
+          <span>上传 / 粘贴账单截图识图记账</span>
+        </button>
 
         <p v-else class="pb-2 font-mono text-[0.875rem] tracking-wide text-ink">
           修改{{ KINDS.find((k) => k.value === kind)?.label }}

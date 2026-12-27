@@ -27,7 +27,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         navigateFallback: '/index.html',
         // 私人数据由 IndexedDB 和同步队列管理，API 不进入 HTTP 缓存。
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/share-image$/],
+        importScripts: ['/sw-share.js'],
         runtimeCaching: [],
         cleanupOutdatedCaches: true,
       },

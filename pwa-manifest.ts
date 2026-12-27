@@ -18,7 +18,7 @@ export const PWA_MANIFEST = {
   theme_color: '#E8E8E8',
   categories: ['finance', 'productivity'],
   share_target: {
-    action: '/ledger',
+    action: '/share-image',
     method: 'POST',
     enctype: 'multipart/form-data',
     params: {
