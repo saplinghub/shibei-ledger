@@ -46,7 +46,7 @@ export function normalizeNote(note: string | null | undefined): string {
     .trim()
 }
 
-/** 从原始 OCR 文本中提取微信/支付宝/京东/淘宝等常见交易单号或订单编号 */
+/** 从原始 OCR 文本中提取微信/支付宝/京东/淘宝等常见交易单号或订单编号（兼容双栏 OCR 换行分离） */
 export function extractOrderNo(ocrText: string): string | null {
   const patterns = [
     /(?:交易单号|订单编号|订单号|商户单号|支付单号|流水号|商家订单号)[：:\s]*([A-Za-z0-9-]{10,48})/i,
@@ -58,6 +58,16 @@ export function extractOrderNo(ocrText: string): string | null {
       return raw.slice(0, 64)
     }
   }
+
+  // 双栏 OCR 回退：字段名和值分开排列时，优先匹配独立的 20~36 位纯数字交易单号（微信/支付宝常见长度）
+  const lines = ocrText.split(/\r?\n/).map((line) => line.trim())
+  const longNumeric = lines.find((line) => /^\d{20,36}$/.test(line))
+  if (longNumeric) return longNumeric
+
+  // 次优：独立行 16~32 位且至少含 12 位数字（避免误抓普通英文）
+  const mediumNumeric = lines.find((line) => /^\d{16,19}$/.test(line))
+  if (mediumNumeric) return mediumNumeric
+
   return null
 }
 
@@ -160,15 +170,15 @@ export async function findDuplicateTransaction(candidate: DedupeCandidate): Prom
   return null
 }
 
-/** 从原始 OCR 文本中提取交易时分秒（优先匹配支付/交易时间行） */
+/** 从原始 OCR 文本中提取交易时分秒（兼容双栏 OCR 及「2026年12月25日18:15:46」无空格格式） */
 export function extractOccurredTime(ocrText: string): string | null {
-  const datedTime = ocrText.match(
+  const datedInline = ocrText.match(/\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?\s*(\d{1,2}:\d{2}(?::\d{2})?)/)
+  if (datedInline?.[1]) return normalizeTime(datedInline[1])
+
+  const labeledTime = ocrText.match(
     /(?:支付时间|交易时间|付款时间|到账时间|下单时间|完成时间)[^\d]{0,12}(?:\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?\s*)?(\d{1,2}:\d{2}(?::\d{2})?)/i,
   )
-  if (datedTime?.[1]) return normalizeTime(datedTime[1])
-
-  const inline = ocrText.match(/\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?\s+(\d{1,2}:\d{2}(?::\d{2})?)/)
-  if (inline?.[1]) return normalizeTime(inline[1])
+  if (labeledTime?.[1]) return normalizeTime(labeledTime[1])
 
   return null
 }
