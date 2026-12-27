@@ -24,6 +24,7 @@ import RecurringSection from '@/components/settings/RecurringSection.vue'
 import ThemeSection from '@/components/settings/ThemeSection.vue'
 import IconSection from '@/components/settings/IconSection.vue'
 import BaiduOcrSection from '@/components/settings/BaiduOcrSection.vue'
+import CosSection from '@/components/settings/CosSection.vue'
 
 interface HealthResponse {
   ready: boolean
@@ -338,6 +339,11 @@ async function logout(): Promise<void> {
       <!-- 百度 OCR 识图 -->
       <ReceiptPaper>
         <BaiduOcrSection />
+      </ReceiptPaper>
+
+      <!-- 账单图片存储（腾讯云 COS） -->
+      <ReceiptPaper>
+        <CosSection />
       </ReceiptPaper>
 
       <!-- 导出 -->

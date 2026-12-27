@@ -21,6 +21,7 @@ const listColumns = {
   externalOrderNo: transactions.externalOrderNo,
   occurredTime: transactions.occurredTime,
   ocrRawText: transactions.ocrRawText,
+  receiptImageKey: transactions.receiptImageKey,
   createdAt: transactions.createdAt,
   categoryId: transactions.categoryId,
   categoryName: categories.name,
@@ -72,6 +73,7 @@ function toDto(row: TransactionRow): TransactionDto {
     externalOrderNo: row.externalOrderNo ?? null,
     occurredTime: row.occurredTime ?? null,
     ocrRawText: row.ocrRawText ?? null,
+    receiptImageKey: row.receiptImageKey ?? null,
     createdAt: row.createdAt.toISOString(),
   }
 }

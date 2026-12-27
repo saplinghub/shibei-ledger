@@ -74,6 +74,8 @@ export interface TransactionDto {
   externalOrderNo?: string | null
   /** OCR 原始识别文本 */
   ocrRawText?: string | null
+  /** 账单原图存储 Key（非空表示存在关联原图，通过鉴权接口 /api/transactions/:id/receipt 读取） */
+  receiptImageKey?: string | null
   /** 记录时间。同日内排序与「最近加入」展示用得上。 */
   createdAt: string
 }

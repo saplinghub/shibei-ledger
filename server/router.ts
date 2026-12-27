@@ -11,6 +11,7 @@ import budgets from './budgets/index.ts'
 import budget from './budgets/[id].ts'
 import categories from './categories/index.ts'
 import category from './categories/[id].ts'
+import cosSettings from './cos-settings/index.ts'
 import cronRun from './cron/run.ts'
 import exportData from './export.ts'
 import health from './health.ts'
@@ -24,6 +25,7 @@ import summary from './summary.ts'
 import transactions from './transactions/index.ts'
 import ocrTransaction from './transactions/ocr.ts'
 import ocrImageTransaction from './transactions/ocr-image.ts'
+import transactionReceipt from './transactions/receipt.ts'
 import transaction from './transactions/[id].ts'
 import { json, type ApiRequest, type ApiResponse, type Handler } from './_lib/http.ts'
 
@@ -36,6 +38,7 @@ const exactRoutes = new Map<string, Handler>([
   ['auth/session', session],
   ['budgets', budgets],
   ['categories', categories],
+  ['cos-settings', cosSettings],
   ['cron', cronRun],
   ['export', exportData],
   ['health', health],
@@ -80,6 +83,10 @@ export function resolveApiRoute(url: string): ApiRoute | null {
 
   const exact = exactRoutes.get(segments.join('/'))
   if (exact) return { handler: exact, params: {} }
+
+  if (segments.length === 3 && segments[0] === 'transactions' && segments[2] === 'receipt') {
+    return { handler: transactionReceipt, params: { id: segments[1]! } }
+  }
 
   if (segments.length !== 2) return null
   const resource = resourceRoutes.get(segments[0]!)

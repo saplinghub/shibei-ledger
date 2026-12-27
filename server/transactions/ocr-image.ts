@@ -4,6 +4,7 @@ import { transactions } from '../../db/schema.ts'
 import { loadActiveAiChannel, loadActiveCatalog } from '../_lib/ai-channels.ts'
 import { readSession, verifyAccessKey } from '../_lib/auth.ts'
 import { recognizeImageWithBaiduOcr } from '../_lib/baidu-ocr.ts'
+import { uploadReceiptImageToCos } from '../_lib/cos.ts'
 import { db } from '../_lib/db.ts'
 import {
   extractOccurredTime,
@@ -140,10 +141,19 @@ export default route(
 
       if (!created) throw new ApiError(500, '账目写入失败', 'insert_failed')
 
+      // 非阻塞上传账单原图至腾讯云 COS（失败不影响入账）
+      let receiptImageKey: string | null = null
+      try {
+        receiptImageKey = await uploadReceiptImageToCos(created.id, parsed.occurredOn, input.imageBase64)
+      } catch (err) {
+        console.warn('[ocr-image] COS 上传失败（不影响记账）:', err instanceof Error ? err.message : err)
+      }
+
       await setTransactionOcrMeta(created.id, {
         externalOrderNo: orderNo,
         occurredTime,
         ocrRawText: ocrText,
+        receiptImageKey,
       })
 
       const dto = await loadTransaction(created.id)

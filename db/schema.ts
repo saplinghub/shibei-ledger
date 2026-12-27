@@ -225,6 +225,8 @@ export const transactions = pgTable(
     occurredTime: text('occurred_time'),
     /** OCR 原始识别文本，仅用于详情排查 */
     ocrRawText: text('ocr_raw_text'),
+    /** 腾讯云 COS 私有对象 Key（如 receipts/2026/12/<id>.jpg） */
+    receiptImageKey: text('receipt_image_key'),
 
     createdAt: createdAt(),
     updatedAt: updatedAt(),

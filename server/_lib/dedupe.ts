@@ -30,6 +30,7 @@ export async function ensureExternalOrderColumn(): Promise<void> {
   await sql()`alter table transactions add column if not exists external_order_no text`
   await sql()`alter table transactions add column if not exists occurred_time text`
   await sql()`alter table transactions add column if not exists ocr_raw_text text`
+  await sql()`alter table transactions add column if not exists receipt_image_key text`
   await sql()`
     create unique index if not exists txn_external_order_no_unique
       on transactions (external_order_no)
@@ -197,6 +198,7 @@ export async function setTransactionOcrMeta(
     externalOrderNo?: string | null
     occurredTime?: string | null
     ocrRawText?: string | null
+    receiptImageKey?: string | null
   },
 ): Promise<void> {
   await ensureExternalOrderColumn()
@@ -205,7 +207,8 @@ export async function setTransactionOcrMeta(
     set
       external_order_no = coalesce(${meta.externalOrderNo ?? null}, external_order_no),
       occurred_time = coalesce(${meta.occurredTime ?? null}, occurred_time),
-      ocr_raw_text = coalesce(${meta.ocrRawText ?? null}, ocr_raw_text)
+      ocr_raw_text = coalesce(${meta.ocrRawText ?? null}, ocr_raw_text),
+      receipt_image_key = coalesce(${meta.receiptImageKey ?? null}, receipt_image_key)
     where id = ${txnId}
   `
 }

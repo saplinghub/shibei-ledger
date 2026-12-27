@@ -85,6 +85,7 @@ const detailKindLabel = computed(() => {
 })
 
 const showOcrRaw = ref(false)
+const showReceiptImage = ref(false)
 const detailOccurredLabel = computed(() => {
   const txn = editing.value
   if (!txn) return ''
@@ -165,6 +166,7 @@ watch(open, (isOpen) => {
     blockedDialogOpen.value = false
     editMode.value = false
     showOcrRaw.value = false
+    showReceiptImage.value = false
     return
   }
 
@@ -441,17 +443,34 @@ async function remove(): Promise<void> {
             </div>
           </dl>
 
-          <div v-if="editing.ocrRawText" class="mt-2 border-t border-rule-soft pt-3">
-            <button
-              type="button"
-              class="rounded-[var(--radius-control)] border border-rule bg-paper-sunk px-2.5 py-1.5 text-[0.75rem] text-ink-soft transition-colors hover:border-ink hover:text-ink"
-              @click="showOcrRaw = !showOcrRaw"
-            >
-              {{ showOcrRaw ? '收起 OCR 识别原文' : '查看 OCR 识别原文' }}
-            </button>
+          <div v-if="editing.receiptImageKey || editing.ocrRawText" class="mt-2 space-y-2 border-t border-rule-soft pt-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                v-if="editing.receiptImageKey"
+                type="button"
+                class="rounded-[var(--radius-control)] border border-rule bg-paper-sunk px-2.5 py-1.5 text-[0.75rem] text-ink-soft transition-colors hover:border-ink hover:text-ink"
+                @click="showReceiptImage = !showReceiptImage"
+              >
+                {{ showReceiptImage ? '收起账单原图' : '查看账单原图' }}
+              </button>
+              <button
+                v-if="editing.ocrRawText"
+                type="button"
+                class="rounded-[var(--radius-control)] border border-rule bg-paper-sunk px-2.5 py-1.5 text-[0.75rem] text-ink-soft transition-colors hover:border-ink hover:text-ink"
+                @click="showOcrRaw = !showOcrRaw"
+              >
+                {{ showOcrRaw ? '收起 OCR 识别原文' : '查看 OCR 识别原文' }}
+              </button>
+            </div>
+            <img
+              v-if="showReceiptImage && editing.receiptImageKey"
+              :src="`/api/transactions/${editing.id}/receipt`"
+              alt="账单原图"
+              class="max-h-96 w-full rounded-[var(--radius-control)] border border-rule bg-paper-sunk object-contain"
+            />
             <pre
-              v-if="showOcrRaw"
-              class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-[var(--radius-control)] border border-rule bg-paper-sunk p-2.5 font-mono text-[0.6875rem] leading-relaxed text-ink-soft"
+              v-if="showOcrRaw && editing.ocrRawText"
+              class="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-[var(--radius-control)] border border-rule bg-paper-sunk p-2.5 font-mono text-[0.6875rem] leading-relaxed text-ink-soft"
             >{{ editing.ocrRawText }}</pre>
           </div>
         </div>
