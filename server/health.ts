@@ -14,6 +14,13 @@ function missingEnvVars(): string[] {
   )
 }
 
+/** 可选但影响定时任务的配置提示。 */
+function warningEnvVars(): string[] {
+  const warnings: string[] = []
+  if (!process.env.CRON_SECRET?.trim()) warnings.push('未配置 CRON_SECRET（/api/cron 无法外部调用）')
+  return warnings
+}
+
 async function pingDatabase(): Promise<boolean> {
   const now = Date.now()
   if (cachedPing && now - cachedPing.at < DB_PING_TTL_MS) return cachedPing.ok
@@ -45,6 +52,7 @@ export default route(
         ready,
         database,
         missingEnvVars: missing,
+        warnings: warningEnvVars(),
         accessConfigured: !missing.includes('APP_ACCESS_KEY'),
         authenticated: await isAuthenticated(req),
       })

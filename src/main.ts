@@ -10,8 +10,10 @@ import { router } from './router'
 import { recoverFromChunkError } from './lib/chunk-recovery'
 import { installMotion } from './lib/motion'
 import { initTheme } from './lib/themes'
+import { initAppIcon } from './lib/app-icon'
 
 initTheme()
+initAppIcon()
 
 window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault()

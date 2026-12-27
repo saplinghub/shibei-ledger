@@ -22,6 +22,7 @@ import BudgetSection from '@/components/settings/BudgetSection.vue'
 import ExportSection from '@/components/settings/ExportSection.vue'
 import RecurringSection from '@/components/settings/RecurringSection.vue'
 import ThemeSection from '@/components/settings/ThemeSection.vue'
+import IconSection from '@/components/settings/IconSection.vue'
 
 interface HealthResponse {
   ready: boolean
@@ -341,6 +342,11 @@ async function logout(): Promise<void> {
       <!-- 外观主题 -->
       <ReceiptPaper>
         <ThemeSection />
+      </ReceiptPaper>
+
+      <!-- 桌面图标 -->
+      <ReceiptPaper>
+        <IconSection />
       </ReceiptPaper>
 
 
