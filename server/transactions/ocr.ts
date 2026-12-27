@@ -66,6 +66,18 @@ export default route(
       if (typeof req.body === 'string') {
         req.body = { ocrText: req.body }
       }
+      const rawBody =
+        req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : null
+      console.info('[transactions:ocr:req]', {
+        contentType: String(req.headers['content-type'] ?? ''),
+        contentLength: String(req.headers['content-length'] ?? ''),
+        userAgent: String(req.headers['user-agent'] ?? '').slice(0, 120),
+        bodyType: typeof req.body,
+        bodyKeys: rawBody ? Object.keys(rawBody) : [],
+        ocrTextLen: typeof rawBody?.ocrText === 'string' ? rawBody.ocrText.length : 0,
+        imageBase64Type: rawBody ? typeof rawBody.imageBase64 : 'undefined',
+        imageBase64Len: typeof rawBody?.imageBase64 === 'string' ? rawBody.imageBase64.length : 0,
+      })
       const input = parseBody(req, ocrTransactionCreateSchema)
 
       const activeChannel = await loadActiveAiChannel()
