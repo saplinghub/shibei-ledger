@@ -37,9 +37,9 @@ export default route({
     let created: typeof aiChannels.$inferSelect | undefined
 
     if (shouldActivate) {
-      const [, inserted] = await db().batch([
-        db().update(aiChannels).set({ isActive: false, updatedAt: now }).where(eq(aiChannels.isActive, true)),
-        db()
+      created = await db().transaction(async (tx) => {
+        await tx.update(aiChannels).set({ isActive: false, updatedAt: now }).where(eq(aiChannels.isActive, true))
+        const [inserted] = await tx
           .insert(aiChannels)
           .values({
             name: input.name,
@@ -51,9 +51,9 @@ export default route({
             createdAt: now,
             updatedAt: now,
           })
-          .returning(),
-      ])
-      created = inserted[0]
+          .returning()
+        return inserted
+      })
     } else {
       const [inserted] = await db()
         .insert(aiChannels)

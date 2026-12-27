@@ -1,0 +1,25 @@
+services:
+  shibei-ledger:
+    build: .
+    image: shibei-ledger:local
+    container_name: shibei-ledger
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - PORT=3000
+      - TRUST_FORWARDED_FOR=true
+      - APP_TIME_ZONE=Asia/Shanghai
+    networks:
+      - caddy_net
+      - sub2api-net
+
+networks:
+  caddy_net:
+    external: true
+    name: caddy_net
+  sub2api-net:
+    external: true
+    name: sub2api-deploy_sub2api-network

@@ -256,13 +256,12 @@ export async function runCatchUp(today: string): Promise<CatchUpResult> {
 
   if (plans.length === 0) return { rules: 0, created: 0, pending }
 
-  const statements = []
   let created = 0
 
-  for (const plan of plans) {
-    for (const occurredOn of plan.dates) {
-      statements.push(
-        db()
+  await db().transaction(async (tx) => {
+    for (const plan of plans) {
+      for (const occurredOn of plan.dates) {
+        await tx
           .insert(transactions)
           .values({
             kind: plan.rule.kind,
@@ -275,26 +274,21 @@ export async function runCatchUp(today: string): Promise<CatchUpResult> {
             recurringRuleId: plan.rule.id,
           })
           // 唯一索引保证并发与重试不会重复写入。
-          .onConflictDoNothing(),
-      )
-      created += 1
-    }
+          .onConflictDoNothing()
+        created += 1
+      }
 
-    // 流水与进度须在同一批次提交。
-    statements.push(
-      db()
+      // 流水与进度须在同一事务提交。
+      await tx
         .update(recurringRules)
         .set({
           lastGeneratedOn: plan.watermark,
           ...(plan.finished ? { isActive: false } : {}),
           updatedAt: new Date(),
         })
-        .where(eq(recurringRules.id, plan.rule.id)),
-    )
-  }
-
-  // drizzle 的 batch 签名要求非空元组，而这里的长度是运行期才知道的。
-  await db().batch(statements as [(typeof statements)[number], ...typeof statements])
+        .where(eq(recurringRules.id, plan.rule.id))
+    }
+  })
 
   return { rules: plans.length, created, pending }
 }

@@ -1,31 +1,65 @@
-/** 延迟创建 Neon HTTP 客户端；运行时使用 pooler 地址，多语句原子写入使用 batch。 */
-import { neon } from '@neondatabase/serverless'
-import { drizzle, type NeonHttpDatabase } from 'drizzle-orm/neon-http'
+/** 延迟创建 PostgreSQL 连接池客户端（pg + drizzle-orm/node-postgres），兼容原有 sql() 模板标签与 Drizzle 查询。 */
+import { Pool, types } from 'pg'
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { schema } from '../../db/schema.ts'
 import { databaseUrl } from './env.ts'
 
-type Sql = ReturnType<typeof neon>
-type Database = NeonHttpDatabase<typeof schema>
+// 确保 PostgreSQL date (OID 1082) 按 'YYYY-MM-DD' 字符串返回，避免 JS Date 时区偏移。
+types.setTypeParser(1082, (value: string) => value)
 
+export type SqlRow = Record<string, unknown>
+export type Sql = (strings: TemplateStringsArray, ...values: unknown[]) => Promise<SqlRow[]>
+export type Database = NodePgDatabase<typeof schema>
+
+let cachedPool: Pool | undefined
 let cachedSql: Sql | undefined
 let cachedDb: Database | undefined
 
-/** 原生 SQL 标签模板，用于需要手写聚合的查询（如账户余额推导） */
+/** 共享连接池实例 */
+export function pool(): Pool {
+  if (!cachedPool) {
+    cachedPool = new Pool({
+      connectionString: databaseUrl(),
+      max: 10,
+      idleTimeoutMillis: 30_000,
+    })
+  }
+  return cachedPool
+}
+
+/** 原生 SQL 标签模板，自动转换为参数化查询并返回 rows 数组。 */
 export function sql(): Sql {
-  cachedSql ??= neon(databaseUrl())
+  if (!cachedSql) {
+    cachedSql = async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      let text = strings[0] ?? ''
+      for (let i = 0; i < values.length; i += 1) {
+        text += `$${i + 1}${strings[i + 1] ?? ''}`
+      }
+      const result = await pool().query(text, values)
+      return result.rows as SqlRow[]
+    }
+  }
   return cachedSql
 }
 
 /** Drizzle 实例（带 schema，故有 db.query.* 的类型推导） */
 export function db(): Database {
-  cachedDb ??= drizzle(sql(), { schema })
+  cachedDb ??= drizzle(pool(), { schema })
   return cachedDb
+}
+
+/** 优雅关闭连接池 */
+export async function closeDbClients(): Promise<void> {
+  const current = cachedPool
+  cachedPool = undefined
+  cachedSql = undefined
+  cachedDb = undefined
+  if (current) await current.end()
 }
 
 /** 供测试或热重载使用 */
 export function resetDbClients(): void {
-  cachedSql = undefined
-  cachedDb = undefined
+  void closeDbClients()
 }
 
 /** 沿 cause 链读取 SQLSTATE，兼容 Drizzle 包装的驱动错误。 */
