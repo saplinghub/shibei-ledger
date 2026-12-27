@@ -125,6 +125,7 @@ export const ocrTransactionCreateSchema = z
     id: uuid.optional(),
     ocrText: z.string().trim().max(20_000, 'OCR 文本过长').optional(),
     text: z.string().trim().max(20_000, 'OCR 文本过长').optional(),
+    imageBase64: z.string().trim().max(8_000_000, '图片过大').optional(),
     dryRun: z.boolean().default(false),
     allowDuplicate: z.boolean().default(false),
     occurredOn: dateKey.optional(),
@@ -134,14 +135,15 @@ export const ocrTransactionCreateSchema = z
   .transform((value) => ({
     id: value.id,
     ocrText: (value.ocrText && value.ocrText.length > 0 ? value.ocrText : value.text ?? '').trim(),
+    imageBase64: value.imageBase64 && value.imageBase64.length > 0 ? value.imageBase64 : undefined,
     dryRun: value.dryRun,
     allowDuplicate: value.allowDuplicate,
     occurredOn: value.occurredOn,
     accountId: value.accountId,
     defaultAccountId: value.defaultAccountId,
   }))
-  .refine((value) => value.ocrText.length > 0, {
-    message: 'ocrText 不能为空',
+  .refine((value) => value.ocrText.length > 0 || Boolean(value.imageBase64), {
+    message: 'ocrText 与 imageBase64 至少需要提供一个',
     path: ['ocrText'],
   })
 

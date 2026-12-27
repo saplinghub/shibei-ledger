@@ -3,6 +3,8 @@ import type { OcrTransactionResponse } from '../../shared/contracts.ts'
 import { transactions } from '../../db/schema.ts'
 import { loadActiveAiChannel, loadActiveCatalog } from '../_lib/ai-channels.ts'
 import { readSession, verifyAccessKey } from '../_lib/auth.ts'
+import { recognizeImageWithBaiduOcr } from '../_lib/baidu-ocr.ts'
+import { uploadReceiptImageToCos } from '../_lib/cos.ts'
 import { db } from '../_lib/db.ts'
 import {
   extractOccurredTime,
@@ -74,21 +76,43 @@ export default route(
       const { categories: activeCategories, accounts: activeAccounts } = await loadActiveCatalog()
       const today = todayInAppZone()
 
-      const parsed = await extractBillFromOcr(
-        {
-          ocrText: input.ocrText,
-          today,
-          categories: activeCategories,
-          accounts: activeAccounts,
-          overrideOccurredOn: input.occurredOn,
-          overrideAccountId: input.accountId,
-          defaultAccountId: input.defaultAccountId,
-        },
-        { channel: activeChannel },
-      )
+      // 混合 OCR：优先使用手机本地 ocrText；若为空或解析失败且附带 imageBase64，自动兜底调用百度 OCR
+      let usedOcrSource: 'local' | 'baidu' = 'local'
+      let finalOcrText = input.ocrText
+      let parsed: Awaited<ReturnType<typeof extractBillFromOcr>>
 
-      const orderNo = extractOrderNo(input.ocrText)
-      const occurredTime = extractOccurredTime(input.ocrText)
+      const parseWithText = (ocrText: string) =>
+        extractBillFromOcr(
+          {
+            ocrText,
+            today,
+            categories: activeCategories,
+            accounts: activeAccounts,
+            overrideOccurredOn: input.occurredOn,
+            overrideAccountId: input.accountId,
+            defaultAccountId: input.defaultAccountId,
+          },
+          { channel: activeChannel },
+        )
+
+      if (finalOcrText.length > 0) {
+        try {
+          parsed = await parseWithText(finalOcrText)
+        } catch (localErr) {
+          if (!input.imageBase64) throw localErr
+          console.warn('[transactions:ocr] 本地 OCR 解析未成功，尝试百度 OCR 兜底:', localErr instanceof Error ? localErr.message : localErr)
+          finalOcrText = await recognizeImageWithBaiduOcr(input.imageBase64)
+          usedOcrSource = 'baidu'
+          parsed = await parseWithText(finalOcrText)
+        }
+      } else {
+        finalOcrText = await recognizeImageWithBaiduOcr(input.imageBase64!)
+        usedOcrSource = 'baidu'
+        parsed = await parseWithText(finalOcrText)
+      }
+
+      const orderNo = extractOrderNo(finalOcrText)
+      const occurredTime = extractOccurredTime(finalOcrText)
 
       if (input.dryRun) {
         const dup = await findDuplicateTransaction({
@@ -105,6 +129,7 @@ export default route(
           : buildOcrSummary(parsed, false)
         json(res, 200, {
           saved: false,
+          ocrSource: usedOcrSource,
           duplicate: Boolean(dup),
           duplicateReason: dup?.reason ?? null,
           orderNo,
@@ -129,6 +154,7 @@ export default route(
         const prefix = dup.reason === 'order_no' ? '该订单已记账，未重复写入' : '疑似重复，未重复记账'
         json(res, 200, {
           saved: false,
+          ocrSource: usedOcrSource,
           duplicate: true,
           duplicateReason: dup.reason,
           orderNo,
@@ -159,10 +185,20 @@ export default route(
       }
 
       if (created) {
+        // 非阻塞上传截图至腾讯云 COS（失败不影响入账）
+        let receiptImageKey: string | null = null
+        if (input.imageBase64) {
+          try {
+            receiptImageKey = await uploadReceiptImageToCos(created.id, parsed.occurredOn, input.imageBase64)
+          } catch (err) {
+            console.warn('[transactions:ocr] COS 上传失败（不影响记账）:', err instanceof Error ? err.message : err)
+          }
+        }
         await setTransactionOcrMeta(created.id, {
           externalOrderNo: orderNo,
           occurredTime,
-          ocrRawText: input.ocrText,
+          ocrRawText: finalOcrText,
+          receiptImageKey,
         })
       }
 
@@ -172,6 +208,8 @@ export default route(
       }
 
       console.info('[transactions:ocr]', {
+        ocrSource: usedOcrSource,
+        hasImage: Boolean(input.imageBase64),
         kind: parsed.kind,
         amountCents: parsed.amountCents,
         occurredOn: parsed.occurredOn,
@@ -184,7 +222,7 @@ export default route(
         saved: true,
         transaction: dto,
         parsed,
-        summary: buildOcrSummary(parsed, true),
+        summary: buildOcrSummary(parsed, true) + (usedOcrSource === 'baidu' ? '（百度兜底）' : ''),
       }
       json(res, created ? 201 : 200, payload)
     },
