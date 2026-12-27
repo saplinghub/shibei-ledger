@@ -6,10 +6,11 @@ import { readSession, verifyAccessKey } from '../_lib/auth.ts'
 import { recognizeImageWithBaiduOcr } from '../_lib/baidu-ocr.ts'
 import { db } from '../_lib/db.ts'
 import {
+  extractOccurredTime,
   extractOrderNo,
   findDuplicateTransaction,
   formatDuplicateSummary,
-  setTransactionExternalOrderNo,
+  setTransactionOcrMeta,
 } from '../_lib/dedupe.ts'
 import { buildOcrSummary, extractBillFromOcr } from '../_lib/ocr-bill.ts'
 import { todayInAppZone } from '../_lib/period.ts'
@@ -66,6 +67,7 @@ export default route(
 
       const ocrText = await recognizeImageWithBaiduOcr(input.imageBase64)
       const orderNo = extractOrderNo(ocrText)
+      const occurredTime = extractOccurredTime(ocrText)
       const { categories: activeCategories, accounts: activeAccounts } = await loadActiveCatalog()
       const today = todayInAppZone()
 
@@ -138,9 +140,11 @@ export default route(
 
       if (!created) throw new ApiError(500, '账目写入失败', 'insert_failed')
 
-      if (orderNo) {
-        await setTransactionExternalOrderNo(created.id, orderNo)
-      }
+      await setTransactionOcrMeta(created.id, {
+        externalOrderNo: orderNo,
+        occurredTime,
+        ocrRawText: ocrText,
+      })
 
       const dto = await loadTransaction(created.id)
       if (!dto) throw new ApiError(500, '账目写入失败', 'insert_failed')

@@ -18,6 +18,9 @@ const listColumns = {
   amountCents: transactions.amountCents,
   occurredOn: transactions.occurredOn,
   note: transactions.note,
+  externalOrderNo: transactions.externalOrderNo,
+  occurredTime: transactions.occurredTime,
+  ocrRawText: transactions.ocrRawText,
   createdAt: transactions.createdAt,
   categoryId: transactions.categoryId,
   categoryName: categories.name,
@@ -66,6 +69,9 @@ function toDto(row: TransactionRow): TransactionDto {
     toAccountId: row.toAccountId,
     toAccountName: row.toAccountName,
     recurringRuleId: row.recurringRuleId,
+    externalOrderNo: row.externalOrderNo ?? null,
+    occurredTime: row.occurredTime ?? null,
+    ocrRawText: row.ocrRawText ?? null,
     createdAt: row.createdAt.toISOString(),
   }
 }

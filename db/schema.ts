@@ -221,6 +221,10 @@ export const transactions = pgTable(
     note: text('note').notNull().default(''),
     /** 外部订单号/交易单号（微信/支付宝/京东/淘宝等），用于精准去重 */
     externalOrderNo: text('external_order_no'),
+    /** 交易时分秒（HH:MM:SS），如从 OCR 账单详情提取 */
+    occurredTime: text('occurred_time'),
+    /** OCR 原始识别文本，仅用于详情排查 */
+    ocrRawText: text('ocr_raw_text'),
 
     createdAt: createdAt(),
     updatedAt: updatedAt(),

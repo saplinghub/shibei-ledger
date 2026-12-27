@@ -68,6 +68,12 @@ export interface TransactionDto {
   toAccountId: string | null
   toAccountName: string | null
   recurringRuleId: string | null
+  /** 交易时分秒（HH:MM:SS） */
+  occurredTime?: string | null
+  /** 外部订单号/交易单号 */
+  externalOrderNo?: string | null
+  /** OCR 原始识别文本 */
+  ocrRawText?: string | null
   /** 记录时间。同日内排序与「最近加入」展示用得上。 */
   createdAt: string
 }

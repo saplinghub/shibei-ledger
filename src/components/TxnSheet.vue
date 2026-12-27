@@ -84,6 +84,17 @@ const detailKindLabel = computed(() => {
   return KINDS.find((item) => item.value === k)?.label ?? '支出'
 })
 
+const showOcrRaw = ref(false)
+const detailOccurredLabel = computed(() => {
+  const txn = editing.value
+  if (!txn) return ''
+  return txn.occurredTime ? `${txn.occurredOn} ${txn.occurredTime}` : txn.occurredOn
+})
+
+function copyOrderNo(text: string): void {
+  void navigator.clipboard?.writeText(text).then(() => toast.success('已复制订单号')).catch(() => {})
+}
+
 function enterEditMode(): void {
   if (!editing.value) return
   const txn = editing.value
@@ -153,6 +164,7 @@ watch(open, (isOpen) => {
     confirmingDelete.value = false
     blockedDialogOpen.value = false
     editMode.value = false
+    showOcrRaw.value = false
     return
   }
 
@@ -394,12 +406,24 @@ async function remove(): Promise<void> {
               <dd class="text-right text-ink">{{ detailAccountLabel }}</dd>
             </div>
             <div class="flex items-start justify-between gap-4 py-3">
-              <dt class="shrink-0 text-ink-faint">交易日期</dt>
-              <dd class="num text-right text-ink">{{ editing.occurredOn }}</dd>
+              <dt class="shrink-0 text-ink-faint">交易时间</dt>
+              <dd class="num text-right text-ink">{{ detailOccurredLabel }}</dd>
             </div>
             <div class="flex items-start justify-between gap-4 py-3">
               <dt class="shrink-0 text-ink-faint">记录时间</dt>
               <dd class="num text-right text-[0.8125rem] text-ink-soft">{{ formatDetailTime(editing.createdAt) }}</dd>
+            </div>
+            <div v-if="editing.externalOrderNo" class="flex items-start justify-between gap-4 py-3">
+              <dt class="shrink-0 text-ink-faint">订单号</dt>
+              <dd class="min-w-0 text-right">
+                <button
+                  type="button"
+                  class="break-all font-mono text-[0.75rem] text-ink underline decoration-rule underline-offset-2 hover:decoration-ink"
+                  @click="copyOrderNo(editing.externalOrderNo)"
+                >
+                  {{ editing.externalOrderNo }}
+                </button>
+              </dd>
             </div>
             <div class="flex items-start justify-between gap-4 py-3">
               <dt class="shrink-0 text-ink-faint">备注</dt>
@@ -409,13 +433,27 @@ async function remove(): Promise<void> {
             </div>
             <div class="flex items-start justify-between gap-4 py-3">
               <dt class="shrink-0 text-ink-faint">来源</dt>
-              <dd class="text-right text-ink-soft">{{ editing.recurringRuleId ? '周期记账' : '手工 / 识图' }}</dd>
+              <dd class="text-right text-ink-soft">{{ editing.recurringRuleId ? '周期记账' : editing.ocrRawText ? 'OCR 识图记账' : '手工记账' }}</dd>
             </div>
             <div class="flex items-start justify-between gap-4 py-3">
               <dt class="shrink-0 text-ink-faint">记录 ID</dt>
               <dd class="font-mono text-right text-[0.75rem] text-ink-faint">{{ editing.id.slice(0, 8) }}</dd>
             </div>
           </dl>
+
+          <div v-if="editing.ocrRawText" class="mt-2 border-t border-rule-soft pt-3">
+            <button
+              type="button"
+              class="rounded-[var(--radius-control)] border border-rule bg-paper-sunk px-2.5 py-1.5 text-[0.75rem] text-ink-soft transition-colors hover:border-ink hover:text-ink"
+              @click="showOcrRaw = !showOcrRaw"
+            >
+              {{ showOcrRaw ? '收起 OCR 识别原文' : '查看 OCR 识别原文' }}
+            </button>
+            <pre
+              v-if="showOcrRaw"
+              class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-[var(--radius-control)] border border-rule bg-paper-sunk p-2.5 font-mono text-[0.6875rem] leading-relaxed text-ink-soft"
+            >{{ editing.ocrRawText }}</pre>
+          </div>
         </div>
 
         <div class="flex items-center gap-2 border-t border-ink px-5 py-3">

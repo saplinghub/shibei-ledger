@@ -28,6 +28,8 @@ let columnEnsured = false
 export async function ensureExternalOrderColumn(): Promise<void> {
   if (columnEnsured) return
   await sql()`alter table transactions add column if not exists external_order_no text`
+  await sql()`alter table transactions add column if not exists occurred_time text`
+  await sql()`alter table transactions add column if not exists ocr_raw_text text`
   await sql()`
     create unique index if not exists txn_external_order_no_unique
       on transactions (external_order_no)
@@ -158,10 +160,47 @@ export async function findDuplicateTransaction(candidate: DedupeCandidate): Prom
   return null
 }
 
-export async function setTransactionExternalOrderNo(txnId: string, orderNo: string | null): Promise<void> {
-  if (!orderNo) return
+/** 从原始 OCR 文本中提取交易时分秒（优先匹配支付/交易时间行） */
+export function extractOccurredTime(ocrText: string): string | null {
+  const datedTime = ocrText.match(
+    /(?:支付时间|交易时间|付款时间|到账时间|下单时间|完成时间)[^\d]{0,12}(?:\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?\s*)?(\d{1,2}:\d{2}(?::\d{2})?)/i,
+  )
+  if (datedTime?.[1]) return normalizeTime(datedTime[1])
+
+  const inline = ocrText.match(/\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?\s+(\d{1,2}:\d{2}(?::\d{2})?)/)
+  if (inline?.[1]) return normalizeTime(inline[1])
+
+  return null
+}
+
+function normalizeTime(raw: string): string {
+  const parts = raw.split(':')
+  const h = (parts[0] ?? '00').padStart(2, '0')
+  const m = (parts[1] ?? '00').padStart(2, '0')
+  const s = (parts[2] ?? '00').padStart(2, '0')
+  return `${h}:${m}:${s}`
+}
+
+export async function setTransactionOcrMeta(
+  txnId: string,
+  meta: {
+    externalOrderNo?: string | null
+    occurredTime?: string | null
+    ocrRawText?: string | null
+  },
+): Promise<void> {
   await ensureExternalOrderColumn()
   await sql()`
-    update transactions set external_order_no = ${orderNo} where id = ${txnId}
+    update transactions
+    set
+      external_order_no = coalesce(${meta.externalOrderNo ?? null}, external_order_no),
+      occurred_time = coalesce(${meta.occurredTime ?? null}, occurred_time),
+      ocr_raw_text = coalesce(${meta.ocrRawText ?? null}, ocr_raw_text)
+    where id = ${txnId}
   `
+}
+
+export async function setTransactionExternalOrderNo(txnId: string, orderNo: string | null): Promise<void> {
+  if (!orderNo) return
+  await setTransactionOcrMeta(txnId, { externalOrderNo: orderNo })
 }

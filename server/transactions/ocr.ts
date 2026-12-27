@@ -5,10 +5,11 @@ import { loadActiveAiChannel, loadActiveCatalog } from '../_lib/ai-channels.ts'
 import { readSession, verifyAccessKey } from '../_lib/auth.ts'
 import { db } from '../_lib/db.ts'
 import {
+  extractOccurredTime,
   extractOrderNo,
   findDuplicateTransaction,
   formatDuplicateSummary,
-  setTransactionExternalOrderNo,
+  setTransactionOcrMeta,
 } from '../_lib/dedupe.ts'
 import {
   buildOcrSummary,
@@ -87,6 +88,7 @@ export default route(
       )
 
       const orderNo = extractOrderNo(input.ocrText)
+      const occurredTime = extractOccurredTime(input.ocrText)
 
       if (input.dryRun) {
         const dup = await findDuplicateTransaction({
@@ -156,8 +158,12 @@ export default route(
         throw new ApiError(500, '账目写入失败', 'insert_failed')
       }
 
-      if (created && orderNo) {
-        await setTransactionExternalOrderNo(created.id, orderNo)
+      if (created) {
+        await setTransactionOcrMeta(created.id, {
+          externalOrderNo: orderNo,
+          occurredTime,
+          ocrRawText: input.ocrText,
+        })
       }
 
       const dto = await loadTransaction(created?.id ?? input.id!)
