@@ -25,6 +25,7 @@ import ThemeSection from '@/components/settings/ThemeSection.vue'
 import IconSection from '@/components/settings/IconSection.vue'
 import BaiduOcrSection from '@/components/settings/BaiduOcrSection.vue'
 import CosSection from '@/components/settings/CosSection.vue'
+import ReportSection from '@/components/settings/ReportSection.vue'
 
 interface HealthResponse {
   ready: boolean
@@ -344,6 +345,11 @@ async function logout(): Promise<void> {
       <!-- 账单图片存储（腾讯云 COS） -->
       <ReceiptPaper>
         <CosSection />
+      </ReceiptPaper>
+
+      <!-- 定时统计与 Bark 推送 -->
+      <ReceiptPaper>
+        <ReportSection />
       </ReceiptPaper>
 
       <!-- 导出 -->

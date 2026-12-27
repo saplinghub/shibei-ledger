@@ -132,6 +132,33 @@ function formatAiError(err: unknown, apiKey: string): ApiError {
   return new ApiError(502, `连接 AI 服务失败：${detail}`, 'ai_service_error')
 }
 
+/** 调用指定 AI 渠道并返回纯文本结果（用于统计报告点评等非 JSON 场景）。 */
+export async function generateAiText(options: AiJsonCallOptions): Promise<string> {
+  const { channel, messages, temperature = 0.4, maxOutputTokens = 260, timeoutMs = 20_000, fetchImpl } = options
+
+  const model = createAiLanguageModel(channel, fetchImpl)
+  const systemParts = messages.filter((m) => m.role === 'system').map((m) => m.content)
+  const conversation = messages
+    .filter((m): m is { role: 'user' | 'assistant'; content: string } => m.role !== 'system')
+    .map((m) => ({ role: m.role, content: m.content }))
+
+  try {
+    const result = await generateText({
+      model,
+      system: systemParts.length > 0 ? systemParts.join('\n\n') : undefined,
+      messages: conversation,
+      temperature,
+      maxOutputTokens,
+      reasoning: 'none',
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(timeoutMs),
+    })
+    return result.text.trim()
+  } catch (err) {
+    throw formatAiError(err, channel.apiKey)
+  }
+}
+
 /** 调用指定 AI 渠道并提取模型返回的 JSON 文本。 */
 export async function callAiJson(options: AiJsonCallOptions): Promise<string> {
   const { channel, messages, temperature = 0.1, maxOutputTokens = 1024, timeoutMs = DEFAULT_TIMEOUT_MS, fetchImpl } = options

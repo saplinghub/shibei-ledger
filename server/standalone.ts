@@ -5,6 +5,7 @@ import path from 'node:path'
 import apiHandler from './router.ts'
 import { runCronJobs } from './_lib/cron-jobs.ts'
 import { closeDbClients } from './_lib/db.ts'
+import { tickScheduledReports } from './_lib/reports.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const DIST_DIR = path.join(ROOT, 'dist')
@@ -163,6 +164,7 @@ function scheduleDailyCron(): NodeJS.Timeout {
 }
 
 let cronTimer: NodeJS.Timeout | undefined
+let reportTimer: NodeJS.Timeout | undefined
 
 const server = http.createServer((req, res) => {
   const pathname = (req.url ?? '/').split('?')[0] ?? '/'
@@ -192,11 +194,17 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, HOST, () => {
   console.info(`[shibei-ledger] 服务已启动: http://${HOST}:${PORT}`)
   cronTimer = scheduleDailyCron()
+  reportTimer = setInterval(() => {
+    void tickScheduledReports()
+  }, 60_000)
+  reportTimer.unref()
+  console.info('[reports] 已启用定时统计调度（每 60s 检测一次，同刻任务自动合并 Bark 推送）')
 })
 
 async function shutdown(signal: string): Promise<void> {
   console.info(`[shibei-ledger] 收到 ${signal}，正在关闭...`)
   if (cronTimer) clearTimeout(cronTimer)
+  if (reportTimer) clearInterval(reportTimer)
   server.close(() => {
     void closeDbClients().finally(() => process.exit(0))
   })
