@@ -210,6 +210,7 @@ export default route(
       console.info('[transactions:ocr]', {
         ocrSource: usedOcrSource,
         hasImage: Boolean(input.imageBase64),
+        imageChars: input.imageBase64?.length ?? 0,
         kind: parsed.kind,
         amountCents: parsed.amountCents,
         occurredOn: parsed.occurredOn,

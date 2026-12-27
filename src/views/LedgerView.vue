@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 按日分组的月度流水。列表未加载完整时须注明统计范围。 */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import DayReceipt from '@/components/DayReceipt.vue'
 import { ChevronDown, Search, X } from '@lucide/vue'
 import MonthSwitcher from '@/components/MonthSwitcher.vue'
@@ -164,6 +164,24 @@ function clearSearch(): void {
   void nextTick(() => searchInputEl.value?.focus())
 }
 
+function onSearchFocus(): void {
+  document.body.classList.add('kb-open')
+}
+
+function onSearchBlur(): void {
+  document.body.classList.remove('kb-open')
+}
+
+function dismissSearchKeyboard(): void {
+  if (document.activeElement === searchInputEl.value) {
+    searchInputEl.value?.blur()
+  }
+}
+
+onUnmounted(() => {
+  document.body.classList.remove('kb-open')
+})
+
 async function runSearch(): Promise<void> {
   const q = trimmedSearch.value
   if (!q) {
@@ -255,7 +273,9 @@ function showMore(): void {
             enterkeyhint="search"
             placeholder="搜备注、分类或账户（如 超意兴、加油）"
             class="min-w-0 flex-1 bg-transparent text-[0.875rem] leading-none text-ink placeholder:text-ink-faint focus:outline-none"
-            @keyup.enter="void runSearch()"
+            @focus="onSearchFocus"
+            @blur="onSearchBlur"
+            @keyup.enter="dismissSearchKeyboard(); void runSearch()"
           />
           <button
             v-if="searchQuery"
@@ -343,6 +363,7 @@ function showMore(): void {
           name="receipt-list"
           tag="div"
           class="space-y-6"
+          @touchmove.passive="dismissSearchKeyboard"
         >
           <DayReceipt
             v-for="group in searchResult.days"

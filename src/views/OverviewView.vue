@@ -100,12 +100,12 @@ onMounted(() => {
 
 <template>
   <div class="px-3 pt-4 pb-6">
-    <div class="mb-3 flex items-center justify-between gap-2 px-2 lg:mb-5">
+    <div class="relative mb-3 flex items-center justify-between gap-2 px-2 lg:mb-5">
       <div class="flex items-baseline gap-2.5">
         <span class="hidden font-mono text-[1rem] font-medium tracking-[0.06em] text-ink lg:inline">概览看板</span>
         <span class="machine">{{ isCurrentMonth ? '本月' : '历史' }}</span>
       </div>
-      <span class="font-mono text-[0.6875rem] tracking-[0.06em] text-ink-faint lg:hidden">
+      <span class="pointer-events-none absolute left-1/2 -translate-x-1/2 font-mono text-[0.6875rem] tracking-[0.06em] text-ink-faint lg:hidden">
         v{{ appVersion }}
       </span>
       <MonthSwitcher v-model="month" />

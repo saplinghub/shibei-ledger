@@ -9,8 +9,12 @@
 @source '../../index.html';
 @source '../../src';
 
-/* 深色变体仅由 .dark 类启用，不跟随系统主题。 */
 @custom-variant dark (&:is(.dark *));
+
+/* 手机端搜索输入法弹起时隐藏底部固定导航，避免随滚动悬浮在键盘上方 */
+body.kb-open .app-nav {
+  display: none !important;
+}
 
 /* 中文使用 OFL-1.1 点阵字体子集，ASCII 字符由等宽字体显示。 */
 @font-face {
