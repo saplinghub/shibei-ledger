@@ -38,6 +38,7 @@
   --rule: #d6d3ce; /* 票面细线 */
   --rule-soft: #eae7e1; /* 更轻的内部线 */
   --perf: #ababab; /* 齿孔虚线的颜色 */
+  --stamp: var(--ink); /* 印章与主题点缀色，默认保持黑白克制 */
 
   /* 纸面直角，控件使用圆角。 */
   --radius-paper: 0px;
@@ -79,6 +80,63 @@
   --motion-panel: 380ms;
 }
 
+/* 主题覆写：通过 <html data-theme="..."> 切换语义变量 */
+:root[data-theme='kraft'] {
+  --counter: #d8cbb8;
+  --paper: #f4ead8;
+  --paper-sunk: #eadcc4;
+  --ink: #2c1f14;
+  --ink-soft: #5c4430;
+  --ink-faint: #7c634d;
+  --rule: #ccb99c;
+  --rule-soft: #e0d0b8;
+  --perf: #a89070;
+  --stamp: #7a4b26;
+}
+
+:root[data-theme='mint'] {
+  --counter: #d7e4df;
+  --paper: #f4faf7;
+  --paper-sunk: #e6f2ec;
+  --ink: #10261f;
+  --ink-soft: #36594d;
+  --ink-faint: #55786c;
+  --rule: #c1d6cc;
+  --rule-soft: #dbe8e2;
+  --perf: #8ba89c;
+  --stamp: #1b6b50;
+}
+
+:root[data-theme='midnight'] {
+  --counter: #121315;
+  --paper: #1c1e22;
+  --paper-sunk: #25282e;
+  --ink: #eceae4;
+  --ink-soft: #bab7ae;
+  --ink-faint: #8e8b82;
+  --rule: #343840;
+  --rule-soft: #292d34;
+  --perf: #4c515c;
+  --stamp: #d4a359;
+}
+
+:root[data-theme='midnight'] body::after {
+  opacity: 0.14;
+}
+
+:root[data-theme='spring'] {
+  --counter: #e6d8cf;
+  --paper: #fdf7f0;
+  --paper-sunk: #f5ebe0;
+  --ink: #241412;
+  --ink-soft: #5e3d38;
+  --ink-faint: #835e58;
+  --rule: #dfcabf;
+  --rule-soft: #efe1d9;
+  --perf: #c49b92;
+  --stamp: #b83227;
+}
+
 /* 原始变量保留在 :root，通过 @theme inline 映射，避免被 Tailwind 裁剪。 */
 @theme inline {
   --color-counter: var(--counter);
@@ -90,6 +148,7 @@
   --color-rule: var(--rule);
   --color-rule-soft: var(--rule-soft);
   --color-perf: var(--perf);
+  --color-stamp: var(--stamp);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -254,10 +313,15 @@
     right: 0;
     top: 0;
     height: var(--tooth-h);
-    background-image: url('/receipt-tooth-top.svg');
-    background-size: var(--tooth-w) var(--tooth-h);
-    background-repeat: repeat-x;
-    background-position: 0 0;
+    background-color: var(--paper);
+    -webkit-mask-image: url('/receipt-tooth-top.svg');
+    -webkit-mask-size: var(--tooth-w) var(--tooth-h);
+    -webkit-mask-repeat: repeat-x;
+    -webkit-mask-position: 0 0;
+    mask-image: url('/receipt-tooth-top.svg');
+    mask-size: var(--tooth-w) var(--tooth-h);
+    mask-repeat: repeat-x;
+    mask-position: 0 0;
     pointer-events: none;
   }
 
@@ -270,10 +334,15 @@
     right: 0;
     bottom: 0;
     height: var(--tooth-h);
-    background-image: url('/receipt-tooth-bottom.svg');
-    background-size: var(--tooth-w) var(--tooth-h);
-    background-repeat: repeat-x;
-    background-position: 0 0;
+    background-color: var(--paper);
+    -webkit-mask-image: url('/receipt-tooth-bottom.svg');
+    -webkit-mask-size: var(--tooth-w) var(--tooth-h);
+    -webkit-mask-repeat: repeat-x;
+    -webkit-mask-position: 0 0;
+    mask-image: url('/receipt-tooth-bottom.svg');
+    mask-size: var(--tooth-w) var(--tooth-h);
+    mask-repeat: repeat-x;
+    mask-position: 0 0;
     pointer-events: none;
   }
 
@@ -416,10 +485,15 @@
   right: 0;
   bottom: 100%;
   height: var(--tooth-h);
-  background-image: url('/receipt-tooth-top.svg');
-  background-size: var(--tooth-w) var(--tooth-h);
-  background-repeat: repeat-x;
-  background-position: 0 0;
+  background-color: var(--paper);
+  -webkit-mask-image: url('/receipt-tooth-top.svg');
+  -webkit-mask-size: var(--tooth-w) var(--tooth-h);
+  -webkit-mask-repeat: repeat-x;
+  -webkit-mask-position: 0 0;
+  mask-image: url('/receipt-tooth-top.svg');
+  mask-size: var(--tooth-w) var(--tooth-h);
+  mask-repeat: repeat-x;
+  mask-position: 0 0;
   pointer-events: none;
 }
 
