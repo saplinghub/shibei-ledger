@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 账目编辑面板，金额、分类、账户与日期分栏显示。 */
 import { ChevronRight, Trash2 } from '@lucide/vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import AccountPicker from '@/components/AccountPicker.vue'
 import CategoryPicker from '@/components/CategoryPicker.vue'
@@ -87,6 +87,20 @@ const detailKindLabel = computed(() => {
 const showOcrRaw = ref(false)
 const showReceiptImage = ref(false)
 const receiptZoomOpen = ref(false)
+const receiptPreviewEl = ref<HTMLElement | null>(null)
+
+function scrollReceiptIntoView(): void {
+  void nextTick(() => {
+    receiptPreviewEl.value?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  })
+}
+
+function toggleReceiptImage(): void {
+  showReceiptImage.value = !showReceiptImage.value
+  if (showReceiptImage.value) {
+    scrollReceiptIntoView()
+  }
+}
 const detailOccurredLabel = computed(() => {
   const txn = editing.value
   if (!txn) return ''
@@ -451,7 +465,7 @@ async function remove(): Promise<void> {
                 v-if="editing.receiptImageKey"
                 type="button"
                 class="rounded-[var(--radius-control)] border border-rule bg-paper-sunk px-2.5 py-1.5 text-[0.75rem] text-ink-soft transition-colors hover:border-ink hover:text-ink"
-                @click="showReceiptImage = !showReceiptImage"
+                @click="toggleReceiptImage"
               >
                 {{ showReceiptImage ? '收起账单原图' : '查看账单原图' }}
               </button>
@@ -466,6 +480,7 @@ async function remove(): Promise<void> {
             </div>
             <button
               v-if="showReceiptImage && editing.receiptImageKey"
+              ref="receiptPreviewEl"
               type="button"
               class="group relative block w-full overflow-hidden rounded-[var(--radius-control)] border border-rule bg-paper-sunk focus:outline-none focus:ring-1 focus:ring-ink"
               aria-label="放大查看账单原图"
@@ -475,6 +490,7 @@ async function remove(): Promise<void> {
                 :src="`/api/transactions/${editing.id}/receipt`"
                 alt="账单原图"
                 class="max-h-96 w-full cursor-zoom-in object-contain"
+                @load="scrollReceiptIntoView"
               />
               <span class="pointer-events-none absolute right-2 bottom-2 rounded-full bg-black/60 px-2 py-0.5 text-[0.6875rem] leading-none text-white">
                 点击放大
@@ -712,8 +728,8 @@ async function remove(): Promise<void> {
       <img
         :src="`/api/transactions/${editing.id}/receipt`"
         alt="账单原图"
-        class="max-h-full max-w-full rounded object-contain select-none"
-        @click.stop
+        class="max-h-full max-w-full cursor-zoom-out rounded object-contain select-none"
+        @click="receiptZoomOpen = false"
       />
     </div>
   </Teleport>
