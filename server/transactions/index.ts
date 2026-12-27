@@ -39,27 +39,28 @@ export default route({
   GET: async (req, res) => {
     const query = parseQuery(req, transactionQuerySchema)
 
-    let from: string
-    let to: string
+    let from: string | undefined
+    let to: string | undefined
 
     if (query.month) {
       ;({ from, to } = monthRange(query.month))
     } else if (query.from && query.to) {
       from = query.from
       to = query.to
-    } else {
-      // 缺省给当月。客户端应该总是显式传月份 —— 它才知道用户的时区。
+    } else if (!query.q) {
+      // 缺省给当月；有搜索关键词且未指定时间范围时默认跨全部历史搜索。
       const today = todayInAppTimeZone(process.env.APP_TIME_ZONE ?? 'Asia/Shanghai')
       ;({ from, to } = monthRange(today.slice(0, 7)))
     }
 
-    if (from > to) {
+    if (from && to && from > to) {
       throw new ApiError(400, '起始日期不能晚于结束日期', 'invalid_range')
     }
 
     const filter: TransactionFilter = { from, to, limit: query.limit }
     if (query.categoryId) filter.categoryId = query.categoryId
     if (query.accountId) filter.accountId = query.accountId
+    if (query.q) filter.q = query.q
 
     const { items, totalCount } = await loadTransactions(filter)
     const hasMore = totalCount > items.length
@@ -69,8 +70,8 @@ export default route({
     const incomeCents = items.reduce((s, i) => (i.kind === 'income' ? s + i.amountCents : s), 0)
 
     const payload: TransactionListResponse = {
-      from,
-      to,
+      from: from ?? '',
+      to: to ?? '',
       limit: query.limit,
       hasMore,
       totalCount,

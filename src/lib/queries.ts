@@ -142,11 +142,16 @@ export const queries = {
     to?: string
     categoryId?: string
     accountId?: string
+    q?: string
     limit?: number
   }) => {
     const search = new URLSearchParams()
     for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined) search.set(key, String(value))
+      if (value !== undefined && value !== '') search.set(key, String(value))
+    }
+    // 关键词搜索直连服务端，覆盖全部历史数据。
+    if (params.q && params.q.trim() !== '') {
+      return api.get<TransactionListResponse>(`/api/transactions?${search.toString()}`)
     }
     return localQueries.transactions(params).then((local) => local ?? api.get<TransactionListResponse>(`/api/transactions?${search.toString()}`))
   },

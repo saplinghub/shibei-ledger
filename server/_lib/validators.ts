@@ -159,6 +159,7 @@ export const transactionQuerySchema = z
     to: dateKey.optional(),
     categoryId: uuid.optional(),
     accountId: uuid.optional(),
+    q: z.string().trim().max(100).optional(),
     limit: z.coerce.number().int().min(1).max(1000).default(500),
   })
   .refine((v) => v.month === undefined || (v.from === undefined && v.to === undefined), {

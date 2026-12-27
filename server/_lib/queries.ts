@@ -71,19 +71,42 @@ function toDto(row: TransactionRow): TransactionDto {
 }
 
 export interface TransactionFilter {
-  from: string
-  to: string
+  from?: string
+  to?: string
   categoryId?: string
   accountId?: string
+  q?: string
   limit?: number
+}
+
+function escapeLike(input: string): string {
+  return input.replace(/[\\%_]/g, '\\$&')
 }
 
 /** 把过滤条件翻译成 WHERE 子句 */
 function conditionsFor(filter: TransactionFilter): SQL[] {
-  const conditions: SQL[] = [
-    gte(transactions.occurredOn, filter.from),
-    lte(transactions.occurredOn, filter.to),
-  ]
+  const conditions: SQL[] = []
+
+  if (filter.from) {
+    conditions.push(gte(transactions.occurredOn, filter.from))
+  }
+
+  if (filter.to) {
+    conditions.push(lte(transactions.occurredOn, filter.to))
+  }
+
+  if (filter.q) {
+    const pattern = `%${escapeLike(filter.q)}%`
+    conditions.push(
+      sql`(
+        ${transactions.note} ilike ${pattern} escape '\\'
+        or ${categories.name} ilike ${pattern} escape '\\'
+        or ${parentCategory.name} ilike ${pattern} escape '\\'
+        or ${accounts.name} ilike ${pattern} escape '\\'
+        or ${toAccount.name} ilike ${pattern} escape '\\'
+      )`,
+    )
+  }
 
   if (filter.categoryId) {
     // 一级分类筛选包含其子分类。

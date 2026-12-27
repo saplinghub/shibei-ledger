@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /** 按日分组的月度流水。列表未加载完整时须注明统计范围。 */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import DayReceipt from '@/components/DayReceipt.vue'
-import { ChevronDown } from '@lucide/vue'
+import { ChevronDown, Search, X } from '@lucide/vue'
 import MonthSwitcher from '@/components/MonthSwitcher.vue'
 import ReceiptPaper from '@/components/receipt/ReceiptPaper.vue'
 import DisclosurePanel from '@/components/DisclosurePanel.vue'
@@ -12,9 +12,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { openTxnSheetForEdit } from '@/composables/useTxnSheet'
 import { useResource } from '@/composables/useResource'
 import { monthPeriodLabel, monthShortName, toDateKey, toMonthKey } from '@/lib/date'
+import { formatYuanWithSymbol } from '@/lib/money'
 import { computeStreaks } from '@/lib/streak'
 import { queries } from '@/lib/queries'
 import { useLedgerStore } from '@/stores/ledger'
+import type { TransactionListResponse } from '@shared/contracts'
 import { flattenToWeeks, buildCoverage, rollMetaText, type CoverageDay } from '@/lib/coverage'
 
 const ledger = useLedgerStore()
@@ -124,7 +126,91 @@ watch(
   { immediate: true },
 )
 
-watch(() => ledger.revision, reload)
+watch(() => ledger.revision, () => {
+  reload()
+  if (isSearching.value) void runSearch()
+})
+
+// 搜索状态（支持跨全部历史 / 仅当前月）
+const searchOpen = ref(false)
+const searchQuery = ref('')
+const searchScope = ref<'all' | 'month'>('all')
+const searchInputEl = ref<HTMLInputElement | null>(null)
+const searchLoading = ref(false)
+const searchError = ref<string | null>(null)
+const searchResult = ref<TransactionListResponse | null>(null)
+let searchTimer: number | undefined
+let searchSeq = 0
+
+const trimmedSearch = computed(() => searchQuery.value.trim())
+const isSearching = computed(() => searchOpen.value && trimmedSearch.value.length > 0)
+
+function toggleSearch(): void {
+  searchOpen.value = !searchOpen.value
+  if (searchOpen.value) {
+    void nextTick(() => searchInputEl.value?.focus())
+  } else {
+    searchQuery.value = ''
+    searchResult.value = null
+    searchError.value = null
+  }
+}
+
+function clearSearch(): void {
+  searchQuery.value = ''
+  searchResult.value = null
+  searchError.value = null
+  void nextTick(() => searchInputEl.value?.focus())
+}
+
+async function runSearch(): Promise<void> {
+  const q = trimmedSearch.value
+  if (!q) {
+    searchResult.value = null
+    searchError.value = null
+    return
+  }
+  if (!navigator.onLine) {
+    searchResult.value = null
+    searchError.value = '搜索需要联网查询历史账目，请恢复网络后重试。'
+    return
+  }
+
+  const seq = ++searchSeq
+  searchLoading.value = true
+  searchError.value = null
+  try {
+    const res = await queries.transactions({
+      q,
+      ...(searchScope.value === 'month' ? { month: month.value } : {}),
+      limit: 500,
+    })
+    if (seq !== searchSeq) return
+    searchResult.value = res
+  } catch (err) {
+    if (seq !== searchSeq) return
+    searchError.value = err instanceof Error ? err.message : '搜索失败，请稍后重试。'
+    searchResult.value = null
+  } finally {
+    if (seq === searchSeq) searchLoading.value = false
+  }
+}
+
+watch(searchQuery, () => {
+  if (searchTimer) window.clearTimeout(searchTimer)
+  if (!trimmedSearch.value) {
+    searchResult.value = null
+    searchError.value = null
+    return
+  }
+  searchTimer = window.setTimeout(() => void runSearch(), 260)
+})
+
+watch([searchScope, month], () => {
+  if (isSearching.value && (searchScope.value === 'month' || searchResult.value === null)) {
+    void runSearch()
+  }
+})
 
 /** 更改条数后须显式重新加载，fetcher 不自动监听参数。 */
 function showMore(): void {
@@ -136,15 +222,139 @@ function showMore(): void {
 <template>
   <div class="px-3 pt-4 pb-6">
     <!-- 台面：页面身份与控件-->
-    <header class="mb-3 flex items-center justify-between gap-3 px-2">
-      <h1 class="font-mono text-[0.9375rem] leading-none font-medium tracking-[0.06em] text-ink">
+    <header class="mb-3 flex items-center justify-between gap-2 px-2">
+      <h1 class="shrink-0 font-mono text-[0.9375rem] leading-none font-medium tracking-[0.06em] text-ink">
         流水
       </h1>
-      <MonthSwitcher v-model="month" />
+      <div class="flex items-center gap-1.5">
+        <button
+          type="button"
+          class="flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] border transition-colors"
+          :class="searchOpen ? 'border-ink bg-ink text-paper' : 'border-rule bg-paper text-ink-soft active:bg-paper-sunk'"
+          :aria-expanded="searchOpen"
+          aria-label="搜索流水"
+          @click="toggleSearch"
+        >
+          <Search :size="15" :stroke-width="2" aria-hidden="true" />
+        </button>
+        <MonthSwitcher v-model="month" />
+      </div>
     </header>
 
+    <!-- 搜索栏：支持跨全部历史或仅当月搜索备注、分类与账户 -->
+    <section v-if="searchOpen" class="mb-4 px-2">
+      <ReceiptPaper class="py-3">
+        <div class="flex items-center gap-2 border-b border-rule pb-2">
+          <Search :size="14" class="shrink-0 text-ink-faint" aria-hidden="true" />
+          <input
+            ref="searchInputEl"
+            v-model="searchQuery"
+            type="search"
+            enterkeyhint="search"
+            placeholder="搜备注、分类或账户（如 超意兴、加油）"
+            class="min-w-0 flex-1 bg-transparent text-[0.875rem] leading-none text-ink placeholder:text-ink-faint focus:outline-none"
+            @keyup.enter="void runSearch()"
+          />
+          <button
+            v-if="searchQuery"
+            type="button"
+            class="flex h-6 w-6 shrink-0 items-center justify-center text-ink-faint hover:text-ink"
+            aria-label="清空搜索"
+            @click="clearSearch"
+          >
+            <X :size="14" aria-hidden="true" />
+          </button>
+        </div>
+        <div class="mt-2.5 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              class="rounded-full border px-2.5 py-1 text-[0.75rem] leading-none transition-colors"
+              :class="searchScope === 'all' ? 'border-ink bg-ink text-paper' : 'border-rule text-ink-soft'"
+              @click="searchScope = 'all'"
+            >
+              全部时间
+            </button>
+            <button
+              type="button"
+              class="rounded-full border px-2.5 py-1 text-[0.75rem] leading-none transition-colors"
+              :class="searchScope === 'month' ? 'border-ink bg-ink text-paper' : 'border-rule text-ink-soft'"
+              @click="searchScope = 'month'"
+            >
+              仅 {{ monthShortName(month) }}
+            </button>
+          </div>
+          <button
+            type="button"
+            class="text-[0.75rem] text-ink-faint hover:text-ink"
+            @click="toggleSearch"
+          >
+            关闭
+          </button>
+        </div>
+      </ReceiptPaper>
+    </section>
+
+    <!-- 搜索结果视图 -->
+    <template v-if="isSearching">
+      <ReceiptPaper v-if="searchLoading" class="mb-4">
+        <div class="space-y-2.5 py-1" aria-busy="true">
+          <Skeleton class="h-4 w-40" />
+          <Skeleton class="h-3 w-28" />
+        </div>
+      </ReceiptPaper>
+
+      <ReceiptPaper v-else-if="searchError">
+        <p class="alert text-[0.875rem] leading-relaxed">{{ searchError }}</p>
+        <Button variant="outline" size="sm" class="mt-3" @click="void runSearch()">重试</Button>
+      </ReceiptPaper>
+
+      <template v-else-if="searchResult">
+        <section class="mb-4 px-2">
+          <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5">
+            <p class="num text-[0.875rem] font-medium text-ink">
+              命中 {{ searchResult.totalCount }} 笔
+            </p>
+            <p class="num text-[0.75rem] text-ink-soft">
+              <span v-if="searchResult.totals.expenseCents > 0">
+                支出 -{{ formatYuanWithSymbol(searchResult.totals.expenseCents) }}
+              </span>
+              <span v-if="searchResult.totals.expenseCents > 0 && searchResult.totals.incomeCents > 0" class="mx-1.5 text-rule">|</span>
+              <span v-if="searchResult.totals.incomeCents > 0">
+                收入 +{{ formatYuanWithSymbol(searchResult.totals.incomeCents) }}
+              </span>
+            </p>
+          </div>
+          <p v-if="searchResult.hasMore" class="machine pt-1 text-ink-faint">
+            仅展示前 {{ searchResult.limit }} 笔及对应小计，请缩小关键词或切换至「仅本月」
+          </p>
+        </section>
+
+        <ReceiptPaper v-if="searchResult.totalCount === 0">
+          <p class="text-[0.875rem] text-ink-soft">
+            没有找到包含「{{ trimmedSearch }}」的记录
+          </p>
+        </ReceiptPaper>
+
+        <TransitionGroup
+          v-else
+          name="receipt-list"
+          tag="div"
+          class="space-y-6"
+        >
+          <DayReceipt
+            v-for="group in searchResult.days"
+            :key="group.date"
+            :id="`search-day-${group.date}`"
+            :group="group"
+            @pick="openTxnSheetForEdit"
+          />
+        </TransitionGroup>
+      </template>
+    </template>
+
     <!-- 骨架：与真实版面同形，加载完成后整页不会跳动 -->
-    <template v-if="loadingCurrent">
+    <template v-else-if="loadingCurrent">
       <ReceiptPaper tear="bottom" class="mb-6">
         <div class="flex flex-col items-center gap-2.5" aria-busy="true">
           <Skeleton class="h-4 w-28" />
