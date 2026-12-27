@@ -7,6 +7,13 @@ import { ApiError, json, parseBody, route } from '../_lib/route.ts'
 import { pathId, transactionUpdateSchema } from '../_lib/validators.ts'
 
 export default route({
+  GET: async (req, res) => {
+    const id = pathId(req)
+    const dto = await loadTransaction(id)
+    if (!dto) throw new ApiError(404, '找不到了，可能已经被删除', 'transaction_not_found')
+    json(res, 200, { transaction: dto })
+  },
+
   PATCH: async (req, res) => {
     const id = pathId(req)
     const input = parseBody(req, transactionUpdateSchema)

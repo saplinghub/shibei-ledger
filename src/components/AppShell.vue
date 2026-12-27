@@ -1,14 +1,17 @@
 <script setup lang="ts">
 /** 应用布局：手机端保持 400px 单栏 + 底部导航，桌面端（>=1024px）切换为左侧导航 + 宽屏看板。 */
 import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
+import { RouterView, useRoute, useRouter } from 'vue-router'
+import { toast } from 'vue-sonner'
 import AppNav from '@/components/AppNav.vue'
 import TxnSheet from '@/components/TxnSheet.vue'
 import ImageOcrModal from '@/components/ImageOcrModal.vue'
 import OfflineStatus from '@/components/OfflineStatus.vue'
-import { openTxnSheet } from '@/composables/useTxnSheet'
+import { openTxnSheet, openTxnSheetForEdit } from '@/composables/useTxnSheet'
+import { queries } from '@/lib/queries'
 
 const route = useRoute()
+const router = useRouter()
 const pageOffset = ref(24)
 const pages = ['overview', 'ledger', 'stats', 'settings']
 watch(() => route.name, (next, previous) => {
@@ -41,6 +44,29 @@ function onKeydown(event: KeyboardEvent): void {
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onUnmounted(() => window.removeEventListener('keydown', onKeydown))
+
+// 支持通过 ?txn=<id> 深度链接直接打开对应账单详情（供快捷指令 / 推送通知点击直达）
+let lastOpenedTxnId = ''
+watch(
+  () => route.query.txn,
+  async (raw) => {
+    const id = typeof raw === 'string' ? raw.trim() : ''
+    if (!id || id === lastOpenedTxnId) return
+    lastOpenedTxnId = id
+    try {
+      const { transaction } = await queries.transaction(id)
+      openTxnSheetForEdit(transaction)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '未找到对应账单')
+    } finally {
+      const nextQuery = { ...route.query }
+      delete nextQuery.txn
+      void router.replace({ query: nextQuery })
+      lastOpenedTxnId = ''
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>

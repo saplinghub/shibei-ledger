@@ -136,6 +136,9 @@ export const queries = {
 
   deleteRecurringRule: (id: string) => api.delete<{ ok: true }>(`/api/recurring/${id}`),
 
+  transaction: (id: string) =>
+    api.get<{ transaction: import('@shared/contracts').TransactionDto }>(`/api/transactions/${id}`),
+
   /** 把该发生的周期账补出来。幂等，可以放心重复调。 */
   transactions: (params: {
     month?: string

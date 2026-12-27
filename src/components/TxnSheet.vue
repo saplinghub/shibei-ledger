@@ -33,7 +33,7 @@ import { queries } from '@/lib/queries'
 import { useTxnSheet } from '@/composables/useTxnSheet'
 import { openImageOcr } from '@/composables/useImageOcr'
 import { formatYuanWithSymbol } from '@/lib/money'
-import { Pencil, ScanLine } from '@lucide/vue'
+import { Pencil, ScanLine, X } from '@lucide/vue'
 import { useLedgerStore } from '@/stores/ledger'
 import type { TransactionKind } from '@shared/domain'
 
@@ -86,6 +86,7 @@ const detailKindLabel = computed(() => {
 
 const showOcrRaw = ref(false)
 const showReceiptImage = ref(false)
+const receiptZoomOpen = ref(false)
 const detailOccurredLabel = computed(() => {
   const txn = editing.value
   if (!txn) return ''
@@ -167,6 +168,7 @@ watch(open, (isOpen) => {
     editMode.value = false
     showOcrRaw.value = false
     showReceiptImage.value = false
+    receiptZoomOpen.value = false
     return
   }
 
@@ -462,12 +464,22 @@ async function remove(): Promise<void> {
                 {{ showOcrRaw ? '收起 OCR 识别原文' : '查看 OCR 识别原文' }}
               </button>
             </div>
-            <img
+            <button
               v-if="showReceiptImage && editing.receiptImageKey"
-              :src="`/api/transactions/${editing.id}/receipt`"
-              alt="账单原图"
-              class="max-h-96 w-full rounded-[var(--radius-control)] border border-rule bg-paper-sunk object-contain"
-            />
+              type="button"
+              class="group relative block w-full overflow-hidden rounded-[var(--radius-control)] border border-rule bg-paper-sunk focus:outline-none focus:ring-1 focus:ring-ink"
+              aria-label="放大查看账单原图"
+              @click="receiptZoomOpen = true"
+            >
+              <img
+                :src="`/api/transactions/${editing.id}/receipt`"
+                alt="账单原图"
+                class="max-h-96 w-full cursor-zoom-in object-contain"
+              />
+              <span class="pointer-events-none absolute right-2 bottom-2 rounded-full bg-black/60 px-2 py-0.5 text-[0.6875rem] leading-none text-white">
+                点击放大
+              </span>
+            </button>
             <pre
               v-if="showOcrRaw && editing.ocrRawText"
               class="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-[var(--radius-control)] border border-rule bg-paper-sunk p-2.5 font-mono text-[0.6875rem] leading-relaxed text-ink-soft"
@@ -679,4 +691,30 @@ async function remove(): Promise<void> {
       </DialogFooter>
     </DialogContent>
   </Dialog>
+
+  <Teleport to="body">
+    <div
+      v-if="receiptZoomOpen && editing?.receiptImageKey"
+      class="fixed inset-0 z-[100] flex items-center justify-center bg-black/92 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="放大查看账单原图"
+      @click.self="receiptZoomOpen = false"
+    >
+      <button
+        type="button"
+        class="fixed top-[max(1rem,env(safe-area-inset-top))] right-4 z-[101] flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition-colors hover:bg-white/25"
+        aria-label="关闭大图"
+        @click="receiptZoomOpen = false"
+      >
+        <X :size="20" :stroke-width="2" aria-hidden="true" />
+      </button>
+      <img
+        :src="`/api/transactions/${editing.id}/receipt`"
+        alt="账单原图"
+        class="max-h-full max-w-full rounded object-contain select-none"
+        @click.stop
+      />
+    </div>
+  </Teleport>
 </template>

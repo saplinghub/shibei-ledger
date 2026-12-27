@@ -2,7 +2,7 @@
 /** 按日分组的月度流水。列表未加载完整时须注明统计范围。 */
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import DayReceipt from '@/components/DayReceipt.vue'
-import { ChevronDown, Search, X } from '@lucide/vue'
+import { CalendarRange, ChevronDown, Search, X } from '@lucide/vue'
 import MonthSwitcher from '@/components/MonthSwitcher.vue'
 import ImageOcrButton from '@/components/ImageOcrButton.vue'
 import ReceiptPaper from '@/components/receipt/ReceiptPaper.vue'
@@ -132,16 +132,51 @@ watch(() => ledger.revision, () => {
   if (isSearching.value) void runSearch()
 })
 
-// 搜索状态（支持跨全部历史 / 仅当前月）
+// 搜索状态（支持全部时间 / 当年 / 半年内 / 当月 / 自定义范围）
+type SearchScope = 'all' | 'year' | 'halfYear' | 'month' | 'custom'
 const searchOpen = ref(false)
 const searchQuery = ref('')
-const searchScope = ref<'all' | 'month'>('all')
+const searchScope = ref<SearchScope>('all')
+const todayKey = toDateKey(new Date())
+const customFrom = ref(`${todayKey.slice(0, 7)}-01`)
+const customTo = ref(todayKey)
 const searchInputEl = ref<HTMLInputElement | null>(null)
 const searchLoading = ref(false)
 const searchError = ref<string | null>(null)
 const searchResult = ref<TransactionListResponse | null>(null)
 let searchTimer: number | undefined
 let searchSeq = 0
+
+function computeDateFilter(): { month?: string; from?: string; to?: string } {
+  const now = new Date()
+  const today = toDateKey(now)
+  if (searchScope.value === 'month') {
+    return { month: month.value }
+  }
+  if (searchScope.value === 'year') {
+    const y = now.getFullYear()
+    return { from: `${y}-01-01`, to: `${y}-12-31` }
+  }
+  if (searchScope.value === 'halfYear') {
+    const past = new Date(now.getFullYear(), now.getMonth() - 6, now.getDate())
+    return { from: toDateKey(past), to: today }
+  }
+  if (searchScope.value === 'custom') {
+    const from = customFrom.value
+    const to = customTo.value
+    if (from && to) {
+      return from <= to ? { from, to } : { from: to, to: from }
+    }
+  }
+  return {}
+}
+
+function selectSearchScope(scope: SearchScope): void {
+  searchScope.value = scope
+  if (isSearching.value && (scope !== 'custom' || (customFrom.value && customTo.value))) {
+    void runSearch()
+  }
+}
 
 const trimmedSearch = computed(() => searchQuery.value.trim())
 const isSearching = computed(() => searchOpen.value && trimmedSearch.value.length > 0)
@@ -201,7 +236,7 @@ async function runSearch(): Promise<void> {
   try {
     const res = await queries.transactions({
       q,
-      ...(searchScope.value === 'month' ? { month: month.value } : {}),
+      ...computeDateFilter(),
       limit: 500,
     })
     if (seq !== searchSeq) return
@@ -225,8 +260,14 @@ watch(searchQuery, () => {
   searchTimer = window.setTimeout(() => void runSearch(), 260)
 })
 
-watch([searchScope, month], () => {
-  if (isSearching.value && (searchScope.value === 'month' || searchResult.value === null)) {
+watch(month, () => {
+  if (isSearching.value && searchScope.value === 'month') {
+    void runSearch()
+  }
+})
+
+watch([customFrom, customTo], () => {
+  if (isSearching.value && searchScope.value === 'custom' && customFrom.value && customTo.value) {
     void runSearch()
   }
 })
@@ -288,31 +329,76 @@ function showMore(): void {
           </button>
         </div>
         <div class="mt-2.5 flex items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              class="rounded-full border px-2.5 py-1 text-[0.75rem] leading-none transition-colors"
+              class="rounded-full border px-2 py-1 text-[0.75rem] leading-none transition-colors"
               :class="searchScope === 'all' ? 'border-ink bg-ink text-paper' : 'border-rule text-ink-soft'"
-              @click="searchScope = 'all'"
+              @click="selectSearchScope('all')"
             >
               全部时间
             </button>
             <button
               type="button"
-              class="rounded-full border px-2.5 py-1 text-[0.75rem] leading-none transition-colors"
-              :class="searchScope === 'month' ? 'border-ink bg-ink text-paper' : 'border-rule text-ink-soft'"
-              @click="searchScope = 'month'"
+              class="rounded-full border px-2 py-1 text-[0.75rem] leading-none transition-colors"
+              :class="searchScope === 'year' ? 'border-ink bg-ink text-paper' : 'border-rule text-ink-soft'"
+              @click="selectSearchScope('year')"
             >
-              仅 {{ monthShortName(month) }}
+              当年
+            </button>
+            <button
+              type="button"
+              class="rounded-full border px-2 py-1 text-[0.75rem] leading-none transition-colors"
+              :class="searchScope === 'halfYear' ? 'border-ink bg-ink text-paper' : 'border-rule text-ink-soft'"
+              @click="selectSearchScope('halfYear')"
+            >
+              半年内
+            </button>
+            <button
+              type="button"
+              class="rounded-full border px-2 py-1 text-[0.75rem] leading-none transition-colors"
+              :class="searchScope === 'month' ? 'border-ink bg-ink text-paper' : 'border-rule text-ink-soft'"
+              @click="selectSearchScope('month')"
+            >
+              {{ monthShortName(month) }}
+            </button>
+            <button
+              type="button"
+              class="flex h-[26px] w-[26px] items-center justify-center rounded-full border transition-colors"
+              :class="searchScope === 'custom' ? 'border-ink bg-ink text-paper' : 'border-rule text-ink-soft'"
+              :aria-pressed="searchScope === 'custom'"
+              aria-label="自定义时间范围"
+              title="自定义时间范围"
+              @click="selectSearchScope('custom')"
+            >
+              <CalendarRange :size="13" :stroke-width="2" aria-hidden="true" />
             </button>
           </div>
           <button
             type="button"
-            class="text-[0.75rem] text-ink-faint hover:text-ink"
+            class="shrink-0 text-[0.75rem] text-ink-faint hover:text-ink"
             @click="toggleSearch"
           >
             关闭
           </button>
+        </div>
+        <div
+          v-if="searchScope === 'custom'"
+          class="mt-2.5 flex items-center gap-2 border-t border-rule-soft pt-2.5"
+        >
+          <input
+            v-model="customFrom"
+            type="date"
+            aria-label="开始日期"
+            class="num min-w-0 flex-1 rounded-[var(--radius-control)] border border-rule bg-paper-sunk px-2 py-1 text-[0.75rem] text-ink focus:border-ink focus:outline-none"
+          />
+          <span class="text-[0.75rem] text-ink-faint">至</span>
+          <input
+            v-model="customTo"
+            type="date"
+            aria-label="结束日期"
+            class="num min-w-0 flex-1 rounded-[var(--radius-control)] border border-rule bg-paper-sunk px-2 py-1 text-[0.75rem] text-ink focus:border-ink focus:outline-none"
+          />
         </div>
       </ReceiptPaper>
     </section>
