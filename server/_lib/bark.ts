@@ -8,6 +8,7 @@ export interface BarkConfig {
   deviceKey: string
   group: string
   sound: string
+  icon: string
   enabled: boolean
 }
 
@@ -18,6 +19,7 @@ export interface BarkPublicConfig {
   deviceKeyPreview: string | null
   group: string
   sound: string
+  icon: string
 }
 
 export interface BarkPushPayload {
@@ -25,7 +27,13 @@ export interface BarkPushPayload {
   body: string
   group?: string
   sound?: string
+  icon?: string
   url?: string
+}
+
+function defaultBarkIcon(): string {
+  const origin = process.env.APP_PUBLIC_URL?.replace(/\/+$/, '') || ''
+  return origin ? `${origin}/icons/icon-192.png` : ''
 }
 
 export function maskBarkKey(key: string): string {
@@ -45,8 +53,9 @@ export function normalizeBarkConfig(input: {
   deviceKey?: string
   group?: string
   sound?: string
+  icon?: string
   enabled?: boolean
-}): { serverUrl: string; deviceKey: string; group: string; sound: string; enabled: boolean } {
+}): BarkConfig {
   const rawUrl = input.serverUrl.trim().replace(/\/+$/, '')
   let parsed: URL
   try {
@@ -61,17 +70,17 @@ export function normalizeBarkConfig(input: {
   let serverUrl = `${parsed.protocol}//${parsed.host}`
   let deviceKey = (input.deviceKey ?? '').trim()
 
+  // 如果用户误填了 64 位 APNs hex token 而 URL 里本身带了短 key，优先用 URL 里的短 key
   const pathSegs = parsed.pathname.split('/').filter(Boolean)
-  if (!deviceKey && pathSegs.length === 1) {
+  const isHexApnsToken = /^[0-9a-f]{64}$/i.test(deviceKey)
+  if ((!deviceKey || isHexApnsToken) && pathSegs.length >= 1 && pathSegs[0] !== 'push') {
+    // 兼容直接粘贴 Bark App 示例链接 https://host/KEY/title/body?group=...
     deviceKey = pathSegs[0]!
   } else if (pathSegs.length > 0 && pathSegs[pathSegs.length - 1] !== 'push') {
     if (deviceKey) {
       serverUrl = `${serverUrl}/${pathSegs.join('/')}`
     } else {
-      deviceKey = pathSegs[pathSegs.length - 1]!
-      if (pathSegs.length > 1) {
-        serverUrl = `${serverUrl}/${pathSegs.slice(0, -1).join('/')}`
-      }
+      deviceKey = pathSegs[0]!
     }
   }
 
@@ -80,6 +89,7 @@ export function normalizeBarkConfig(input: {
     deviceKey,
     group: (input.group ?? '拾贝记账').trim() || '拾贝记账',
     sound: (input.sound ?? '').trim(),
+    icon: (input.icon ?? '').trim(),
     enabled: input.enabled ?? true,
   }
 }
@@ -98,6 +108,7 @@ export async function loadBarkConfig(): Promise<BarkConfig | null> {
       deviceKey: String(parsed.deviceKey),
       group: String(parsed.group ?? '拾贝记账').trim() || '拾贝记账',
       sound: String(parsed.sound ?? '').trim(),
+      icon: String(parsed.icon ?? '').trim(),
       enabled: parsed.enabled !== false,
     }
   } catch {
@@ -127,6 +138,7 @@ export function toBarkPublicConfig(config: BarkConfig | null): BarkPublicConfig 
       deviceKeyPreview: null,
       group: '拾贝记账',
       sound: '',
+      icon: defaultBarkIcon(),
     }
   }
   return {
@@ -136,6 +148,7 @@ export function toBarkPublicConfig(config: BarkConfig | null): BarkPublicConfig 
     deviceKeyPreview: maskBarkKey(config.deviceKey),
     group: config.group,
     sound: config.sound,
+    icon: config.icon || defaultBarkIcon(),
   }
 }
 
@@ -149,6 +162,8 @@ export async function sendBarkPush(config: BarkConfig, payload: BarkPushPayload)
   }
   const sound = payload.sound ?? config.sound
   if (sound) body.sound = sound
+  const icon = payload.icon || config.icon || defaultBarkIcon()
+  if (icon) body.icon = icon
   if (payload.url) body.url = payload.url
 
   const controller = new AbortController()

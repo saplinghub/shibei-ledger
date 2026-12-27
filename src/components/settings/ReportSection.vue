@@ -17,6 +17,7 @@ interface BarkPublicConfig {
   deviceKeyPreview: string | null
   group: string
   sound: string
+  icon: string
 }
 
 interface ReportScheduleRule {
@@ -74,6 +75,7 @@ const barkState = ref<BarkPublicConfig | null>(null)
 const barkUrl = ref('')
 const barkKey = ref('')
 const barkGroup = ref('拾贝记账')
+const barkIcon = ref('')
 const barkEnabled = ref(true)
 
 const schedules = ref<ReportSchedulesConfig>({
@@ -121,6 +123,7 @@ async function loadAll(): Promise<void> {
     barkState.value = res.bark
     barkUrl.value = res.bark.serverUrl || ''
     barkGroup.value = res.bark.group || '拾贝记账'
+    barkIcon.value = res.bark.icon || ''
     barkEnabled.value = res.bark.configured ? res.bark.enabled : true
     schedules.value = res.schedules
   } catch {
@@ -152,6 +155,7 @@ async function saveBark(): Promise<void> {
           serverUrl: barkUrl.value.trim(),
           deviceKey: barkKey.value.trim() || undefined,
           group: barkGroup.value.trim() || '拾贝记账',
+          icon: barkIcon.value.trim(),
           enabled: barkEnabled.value,
         },
       },
@@ -278,7 +282,7 @@ onMounted(() => void loadAll())
         <input
           v-model="barkKey"
           type="password"
-          placeholder="Device Key（选填）"
+          placeholder="推送短 Key（选填）"
           class="min-w-0 rounded-[var(--radius-control)] border border-rule bg-paper-sunk px-3 py-2 text-[0.8125rem] text-ink placeholder:text-ink-faint focus:border-ink focus:outline-none"
         />
         <input
@@ -288,6 +292,15 @@ onMounted(() => void loadAll())
           class="min-w-0 rounded-[var(--radius-control)] border border-rule bg-paper-sunk px-3 py-2 text-[0.8125rem] text-ink placeholder:text-ink-faint focus:border-ink focus:outline-none"
         />
       </div>
+      <input
+        v-model="barkIcon"
+        type="url"
+        placeholder="推送图标 URL（选填，默认拾贝记账图标）"
+        class="w-full rounded-[var(--radius-control)] border border-rule bg-paper-sunk px-3 py-2 text-[0.8125rem] text-ink placeholder:text-ink-faint focus:border-ink focus:outline-none"
+      />
+      <p class="text-[0.6875rem] leading-relaxed text-ink-faint">
+        提示：直接粘贴 Bark 示例链接即可自动提取短 Key（勿填 64 位长 APNs Token）。
+      </p>
 
       <div class="flex flex-wrap items-center gap-2">
         <Button size="sm" :disabled="savingBark" @click="saveBark">

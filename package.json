@@ -1,6 +1,6 @@
 {
   "name": "shibei-ledger",
-  "version": "0.2.17",
+  "version": "0.2.18",
   "description": "拾贝记账 — 开源、个人自部署的记账 PWA",
   "license": "AGPL-3.0-only",
   "private": true,

@@ -31,6 +31,7 @@ const saveSchema = z.object({
       deviceKey: z.string().trim().max(200).optional(),
       group: z.string().trim().max(40).optional(),
       sound: z.string().trim().max(40).optional(),
+      icon: z.string().trim().max(500).optional(),
       enabled: z.boolean().optional(),
     })
     .optional(),
@@ -66,6 +67,7 @@ export default route({
           deviceKey: input.bark.deviceKey,
           group: input.bark.group,
           sound: input.bark.sound,
+          icon: input.bark.icon,
           enabled: input.bark.enabled,
         })
       } catch (err) {
