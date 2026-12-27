@@ -1,10 +1,11 @@
 <script setup lang="ts">
-/** 应用布局，内容最大宽度为 400px，记账面板常驻。 */
-import { ref, watch } from 'vue'
+/** 应用布局：手机端保持 400px 单栏 + 底部导航，桌面端（>=1024px）切换为左侧导航 + 宽屏看板。 */
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppNav from '@/components/AppNav.vue'
 import TxnSheet from '@/components/TxnSheet.vue'
 import OfflineStatus from '@/components/OfflineStatus.vue'
+import { openTxnSheet } from '@/composables/useTxnSheet'
 
 const route = useRoute()
 const pageOffset = ref(24)
@@ -24,14 +25,29 @@ function restorePage(element: Element): void {
   element.removeAttribute('inert')
   element.removeAttribute('aria-hidden')
 }
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.metaKey || event.ctrlKey || event.altKey) return
+  const target = event.target as HTMLElement | null
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+    return
+  }
+  if (event.key.toLowerCase() === 'n') {
+    event.preventDefault()
+    openTxnSheet()
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
   <!-- 背景由 body 伪元素绘制，外壳保持透明。 -->
-  <div class="min-h-dvh pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+  <div class="min-h-dvh pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:pl-[220px]">
     <OfflineStatus />
     <main
-      class="route-stage mx-auto w-full max-w-[25rem] pb-[calc(3.5rem+1.5rem+env(safe-area-inset-bottom))]"
+      class="route-stage mx-auto w-full max-w-[25rem] pb-[calc(3.5rem+1.5rem+env(safe-area-inset-bottom))] lg:max-w-[70rem] lg:px-6 lg:py-4 lg:pb-10"
       :style="{ '--page-offset': `${pageOffset}px` }"
     >
       <RouterView v-slot="{ Component, route: currentRoute }">

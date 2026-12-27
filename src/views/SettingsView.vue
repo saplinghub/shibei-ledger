@@ -147,7 +147,7 @@ async function logout(): Promise<void> {
       </h1>
     </header>
 
-    <div class="space-y-6">
+    <div class="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
       <!-- 账户 -->
       <ReceiptPaper flush>
         <div class="px-5 pt-4">

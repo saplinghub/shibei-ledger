@@ -67,7 +67,7 @@ watch(() => ledger.revision, () => void page.load())
         <p class="machine py-8 text-center">正在加载…</p>
       </ReceiptPaper>
 
-      <div v-else :key="month" class="space-y-6">
+      <div v-else :key="month" class="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
         <StatsOverview :stats="stats" :side="side" />
         <CategoryStats :stats="stats" :side="side" />
         <DailyStats :stats="stats" :side="side" />
