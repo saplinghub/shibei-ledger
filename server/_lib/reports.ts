@@ -1,11 +1,9 @@
 /** 定时统计报告引擎：支持每日/每周/每月/每季度统计、AI 分析点评、同刻任务合并 Bark 推送及历史留档。 */
 import { randomUUID } from 'node:crypto'
-import { eq } from 'drizzle-orm'
-import { appSettings } from '../../db/schema.ts'
 import { generateAiText } from './ai.ts'
 import { loadActiveAiChannel } from './ai-channels.ts'
 import { loadBarkConfig, sendBarkPush } from './bark.ts'
-import { db, sql } from './db.ts'
+import { sql } from './db.ts'
 
 export const REPORT_SCHEDULES_KEY = 'report_schedules'
 const REPORT_TIME_ZONE = process.env.APP_TIME_ZONE ?? 'Asia/Shanghai'
@@ -146,14 +144,13 @@ export function sanitizeSchedules(raw: Partial<ReportSchedulesConfig> | null | u
 }
 
 export async function loadReportSchedules(): Promise<ReportSchedulesConfig> {
-  const [row] = await db()
-    .select({ value: appSettings.value })
-    .from(appSettings)
-    .where(eq(appSettings.key, REPORT_SCHEDULES_KEY))
-    .limit(1)
-  if (!row) return { ...DEFAULT_REPORT_SCHEDULES }
+  const rows = await sql`
+    SELECT value FROM app_settings WHERE key = ${REPORT_SCHEDULES_KEY} LIMIT 1
+  `
+  const row = rows[0]
+  if (!row?.value) return { ...DEFAULT_REPORT_SCHEDULES }
   try {
-    return sanitizeSchedules(JSON.parse(row.value) as Partial<ReportSchedulesConfig>)
+    return sanitizeSchedules(JSON.parse(String(row.value)) as Partial<ReportSchedulesConfig>)
   } catch {
     return { ...DEFAULT_REPORT_SCHEDULES }
   }
@@ -161,13 +158,11 @@ export async function loadReportSchedules(): Promise<ReportSchedulesConfig> {
 
 export async function saveReportSchedules(config: ReportSchedulesConfig): Promise<void> {
   const value = JSON.stringify(config)
-  await db()
-    .insert(appSettings)
-    .values({ key: REPORT_SCHEDULES_KEY, value })
-    .onConflictDoUpdate({
-      target: appSettings.key,
-      set: { value, updatedAt: new Date() },
-    })
+  await sql`
+    INSERT INTO app_settings (key, value, updated_at)
+    VALUES (${REPORT_SCHEDULES_KEY}, ${value}, now())
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+  `
 }
 
 interface LocalDateParts {

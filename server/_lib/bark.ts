@@ -1,7 +1,5 @@
 /** 轻量 Bark 推送客户端：支持自部署 Bark 与官方 api.day.app，通过 JSON POST 发送以支持合并长消息。 */
-import { eq } from 'drizzle-orm'
-import { appSettings } from '../../db/schema.ts'
-import { db } from './db.ts'
+import { sql } from './db.ts'
 
 export const BARK_SETTINGS_KEY = 'bark_config'
 
@@ -87,15 +85,13 @@ export function normalizeBarkConfig(input: {
 }
 
 export async function loadBarkConfig(): Promise<BarkConfig | null> {
-  const [row] = await db()
-    .select({ value: appSettings.value })
-    .from(appSettings)
-    .where(eq(appSettings.key, BARK_SETTINGS_KEY))
-    .limit(1)
-
-  if (!row) return null
+  const rows = await sql`
+    SELECT value FROM app_settings WHERE key = ${BARK_SETTINGS_KEY} LIMIT 1
+  `
+  const row = rows[0]
+  if (!row?.value) return null
   try {
-    const parsed = JSON.parse(row.value) as Partial<BarkConfig>
+    const parsed = JSON.parse(String(row.value)) as Partial<BarkConfig>
     if (!parsed.serverUrl || !parsed.deviceKey) return null
     return {
       serverUrl: String(parsed.serverUrl).replace(/\/+$/, ''),
@@ -111,17 +107,15 @@ export async function loadBarkConfig(): Promise<BarkConfig | null> {
 
 export async function saveBarkConfig(config: BarkConfig): Promise<void> {
   const value = JSON.stringify(config)
-  await db()
-    .insert(appSettings)
-    .values({ key: BARK_SETTINGS_KEY, value })
-    .onConflictDoUpdate({
-      target: appSettings.key,
-      set: { value, updatedAt: new Date() },
-    })
+  await sql`
+    INSERT INTO app_settings (key, value, updated_at)
+    VALUES (${BARK_SETTINGS_KEY}, ${value}, now())
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+  `
 }
 
 export async function clearBarkConfig(): Promise<void> {
-  await db().delete(appSettings).where(eq(appSettings.key, BARK_SETTINGS_KEY))
+  await sql`DELETE FROM app_settings WHERE key = ${BARK_SETTINGS_KEY}`
 }
 
 export function toBarkPublicConfig(config: BarkConfig | null): BarkPublicConfig {
