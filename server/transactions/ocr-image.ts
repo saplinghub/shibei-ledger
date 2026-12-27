@@ -5,6 +5,12 @@ import { loadActiveAiChannel, loadActiveCatalog } from '../_lib/ai-channels.ts'
 import { readSession, verifyAccessKey } from '../_lib/auth.ts'
 import { recognizeImageWithBaiduOcr } from '../_lib/baidu-ocr.ts'
 import { db } from '../_lib/db.ts'
+import {
+  extractOrderNo,
+  findDuplicateTransaction,
+  formatDuplicateSummary,
+  setTransactionExternalOrderNo,
+} from '../_lib/dedupe.ts'
 import { buildOcrSummary, extractBillFromOcr } from '../_lib/ocr-bill.ts'
 import { todayInAppZone } from '../_lib/period.ts'
 import { loadTransaction } from '../_lib/queries.ts'
@@ -14,6 +20,7 @@ import { ApiError, json, parseBody, route, type ApiRequest, type ApiResponse } f
 const ocrImageSchema = z.object({
   imageBase64: z.string().trim().min(20, '请上传有效的图片'),
   dryRun: z.boolean().optional().default(false),
+  allowDuplicate: z.boolean().optional().default(false),
 })
 
 function extractHeaderApiKey(req: ApiRequest): string | null {
@@ -58,6 +65,7 @@ export default route(
       }
 
       const ocrText = await recognizeImageWithBaiduOcr(input.imageBase64)
+      const orderNo = extractOrderNo(ocrText)
       const { categories: activeCategories, accounts: activeAccounts } = await loadActiveCatalog()
       const today = todayInAppZone()
 
@@ -71,13 +79,46 @@ export default route(
         { channel: activeChannel },
       )
 
+      const dup = await findDuplicateTransaction({
+        kind: parsed.kind,
+        amountCents: parsed.amountCents,
+        occurredOn: parsed.occurredOn,
+        categoryId: parsed.kind === 'transfer' ? null : parsed.categoryId,
+        accountId: parsed.accountId,
+        note: parsed.note,
+        externalOrderNo: orderNo,
+      })
+
       if (input.dryRun) {
+        const summary = dup
+          ? `${dup.reason === 'order_no' ? '该订单已记账' : '疑似重复'}（${formatDuplicateSummary(dup)}）`
+          : buildOcrSummary(parsed, false)
         json(res, 200, {
           saved: false,
+          duplicate: Boolean(dup),
+          duplicateReason: dup?.reason ?? null,
+          orderNo,
           ocrText,
           transaction: null,
           parsed,
-          summary: buildOcrSummary(parsed, false),
+          summary,
+        })
+        return
+      }
+
+      if (dup && (dup.reason === 'order_no' || !input.allowDuplicate)) {
+        const prefix = dup.reason === 'order_no' ? '该订单已记账，未重复写入' : '疑似重复账目'
+        json(res, dup.reason === 'order_no' ? 200 : 409, {
+          saved: false,
+          duplicate: true,
+          duplicateReason: dup.reason,
+          orderNo,
+          ocrText,
+          transaction: null,
+          parsed,
+          summary: `${prefix}：${formatDuplicateSummary(dup)}`,
+          error: `${prefix}：${formatDuplicateSummary(dup)}`,
+          code: dup.reason === 'order_no' ? 'duplicate_order' : 'possible_duplicate',
         })
         return
       }
@@ -97,11 +138,17 @@ export default route(
 
       if (!created) throw new ApiError(500, '账目写入失败', 'insert_failed')
 
+      if (orderNo) {
+        await setTransactionExternalOrderNo(created.id, orderNo)
+      }
+
       const dto = await loadTransaction(created.id)
       if (!dto) throw new ApiError(500, '账目写入失败', 'insert_failed')
 
       json(res, 201, {
         saved: true,
+        duplicate: false,
+        orderNo,
         ocrText,
         transaction: dto,
         parsed,

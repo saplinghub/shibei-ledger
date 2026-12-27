@@ -5,6 +5,12 @@ import { loadActiveAiChannel, loadActiveCatalog } from '../_lib/ai-channels.ts'
 import { readSession, verifyAccessKey } from '../_lib/auth.ts'
 import { db } from '../_lib/db.ts'
 import {
+  extractOrderNo,
+  findDuplicateTransaction,
+  formatDuplicateSummary,
+  setTransactionExternalOrderNo,
+} from '../_lib/dedupe.ts'
+import {
   buildOcrSummary,
   extractBillFromOcr,
 } from '../_lib/ocr-bill.ts'
@@ -80,14 +86,54 @@ export default route(
         { channel: activeChannel },
       )
 
+      const orderNo = extractOrderNo(input.ocrText)
+
       if (input.dryRun) {
-        const payload: OcrTransactionResponse = {
+        const dup = await findDuplicateTransaction({
+          kind: parsed.kind,
+          amountCents: parsed.amountCents,
+          occurredOn: parsed.occurredOn,
+          categoryId: parsed.kind === 'transfer' ? null : parsed.categoryId,
+          accountId: parsed.accountId,
+          note: parsed.note,
+          externalOrderNo: orderNo,
+        })
+        const summary = dup
+          ? `${dup.reason === 'order_no' ? '该订单已记账' : '疑似重复'}（${formatDuplicateSummary(dup)}）`
+          : buildOcrSummary(parsed, false)
+        json(res, 200, {
           saved: false,
+          duplicate: Boolean(dup),
+          duplicateReason: dup?.reason ?? null,
+          orderNo,
           transaction: null,
           parsed,
-          summary: buildOcrSummary(parsed, false),
-        }
-        json(res, 200, payload)
+          summary,
+        })
+        return
+      }
+
+      // iOS 快捷指令无交互场景：订单号精准去重强制拦截；疑似重复默认拦截（除非显式 allowDuplicate）
+      const dup = await findDuplicateTransaction({
+        kind: parsed.kind,
+        amountCents: parsed.amountCents,
+        occurredOn: parsed.occurredOn,
+        categoryId: parsed.kind === 'transfer' ? null : parsed.categoryId,
+        accountId: parsed.accountId,
+        note: parsed.note,
+        externalOrderNo: orderNo,
+      })
+      if (dup && (dup.reason === 'order_no' || !input.allowDuplicate)) {
+        const prefix = dup.reason === 'order_no' ? '该订单已记账，未重复写入' : '疑似重复，未重复记账'
+        json(res, 200, {
+          saved: false,
+          duplicate: true,
+          duplicateReason: dup.reason,
+          orderNo,
+          transaction: null,
+          parsed,
+          summary: `${prefix}：${formatDuplicateSummary(dup)}`,
+        })
         return
       }
 
@@ -108,6 +154,10 @@ export default route(
 
       if (!created && !input.id) {
         throw new ApiError(500, '账目写入失败', 'insert_failed')
+      }
+
+      if (created && orderNo) {
+        await setTransactionExternalOrderNo(created.id, orderNo)
       }
 
       const dto = await loadTransaction(created?.id ?? input.id!)

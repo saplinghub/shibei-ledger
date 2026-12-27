@@ -105,6 +105,7 @@ export const transactionCreateSchema = z
     accountId: uuid.nullish(),
     toAccountId: uuid.nullish(),
     note: noteField.default(''),
+    allowDuplicate: z.boolean().optional(),
   })
   .refine(
     (v) => v.kind === 'transfer' || v.toAccountId === null || v.toAccountId === undefined,
@@ -125,6 +126,7 @@ export const ocrTransactionCreateSchema = z
     ocrText: z.string().trim().max(20_000, 'OCR 文本过长').optional(),
     text: z.string().trim().max(20_000, 'OCR 文本过长').optional(),
     dryRun: z.boolean().default(false),
+    allowDuplicate: z.boolean().default(false),
     occurredOn: dateKey.optional(),
     accountId: uuid.optional(),
     defaultAccountId: uuid.optional(),
@@ -133,6 +135,7 @@ export const ocrTransactionCreateSchema = z
     id: value.id,
     ocrText: (value.ocrText && value.ocrText.length > 0 ? value.ocrText : value.text ?? '').trim(),
     dryRun: value.dryRun,
+    allowDuplicate: value.allowDuplicate,
     occurredOn: value.occurredOn,
     accountId: value.accountId,
     defaultAccountId: value.defaultAccountId,

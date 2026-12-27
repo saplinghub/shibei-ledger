@@ -219,6 +219,8 @@ export const transactions = pgTable(
       onDelete: 'set null',
     }),
     note: text('note').notNull().default(''),
+    /** 外部订单号/交易单号（微信/支付宝/京东/淘宝等），用于精准去重 */
+    externalOrderNo: text('external_order_no'),
 
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -257,6 +259,10 @@ export const transactions = pgTable(
     uniqueIndex('txn_recurring_unique')
       .on(t.recurringRuleId, t.occurredOn)
       .where(sql`${t.recurringRuleId} is not null`),
+    // 同一外部订单号全局唯一（仅对非空生效）。
+    uniqueIndex('txn_external_order_no_unique')
+      .on(t.externalOrderNo)
+      .where(sql`${t.externalOrderNo} is not null`),
   ],
 )
 

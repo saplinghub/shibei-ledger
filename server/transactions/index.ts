@@ -2,6 +2,7 @@
 import type { DayGroupDto, TransactionDto, TransactionListResponse } from '../../shared/contracts.ts'
 import { transactions } from '../../db/schema.ts'
 import { db } from '../_lib/db.ts'
+import { findDuplicateTransaction, formatDuplicateSummary } from '../_lib/dedupe.ts'
 import { monthRange, todayInAppTimeZone } from '../_lib/period.ts'
 import { loadTransaction, loadTransactions, type TransactionFilter } from '../_lib/queries.ts'
 import { ApiError, json, parseBody, parseQuery, route } from '../_lib/route.ts'
@@ -90,6 +91,26 @@ export default route({
 
   POST: async (req, res) => {
     const input = parseBody(req, transactionCreateSchema)
+
+    // 兜底软查重：命中疑似重复且未显式确认 allowDuplicate 时返回 409
+    if (!input.allowDuplicate) {
+      const dup = await findDuplicateTransaction({
+        kind: input.kind,
+        amountCents: input.amountCents,
+        occurredOn: input.occurredOn,
+        categoryId: input.kind === 'transfer' ? null : (input.categoryId ?? null),
+        accountId: input.accountId ?? null,
+        note: input.note,
+      })
+      if (dup) {
+        json(res, 409, {
+          error: `检测到疑似重复账目：${formatDuplicateSummary(dup)}`,
+          code: 'possible_duplicate',
+          duplicate: dup,
+        })
+        return
+      }
+    }
 
     // nullish → null：让 CHECK 约束看到的是明确的 NULL 而不是 undefined
     const [created] = await db()

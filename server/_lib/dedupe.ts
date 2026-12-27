@@ -1,0 +1,167 @@
+/** 账目查重：第一层按外部订单号（external_order_no）精准去重，第二层按同日同额同备注或同分类账户做兜底软查重。 */
+import { sql } from './db.ts'
+
+export interface DuplicateHit {
+  id: string
+  kind: string
+  amountCents: number
+  occurredOn: string
+  categoryName: string | null
+  accountName: string | null
+  note: string
+  externalOrderNo: string | null
+  reason: 'order_no' | 'similar'
+}
+
+export interface DedupeCandidate {
+  kind: string
+  amountCents: number
+  occurredOn: string
+  categoryId?: string | null
+  accountId?: string | null
+  note?: string | null
+  externalOrderNo?: string | null
+}
+
+let columnEnsured = false
+
+export async function ensureExternalOrderColumn(): Promise<void> {
+  if (columnEnsured) return
+  await sql()`alter table transactions add column if not exists external_order_no text`
+  await sql()`
+    create unique index if not exists txn_external_order_no_unique
+      on transactions (external_order_no)
+      where external_order_no is not null
+  `
+  columnEnsured = true
+}
+
+/** 归一化备注：去除空白和常见标点，转小写 */
+export function normalizeNote(note: string | null | undefined): string {
+  return (note ?? '')
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, '')
+    .trim()
+}
+
+/** 从原始 OCR 文本中提取微信/支付宝/京东/淘宝等常见交易单号或订单编号 */
+export function extractOrderNo(ocrText: string): string | null {
+  const patterns = [
+    /(?:交易单号|订单编号|订单号|商户单号|支付单号|流水号|商家订单号)[：:\s]*([A-Za-z0-9-]{10,48})/i,
+  ]
+  for (const re of patterns) {
+    const match = ocrText.match(re)
+    const raw = match?.[1]?.replace(/^-+|-+$/g, '').trim()
+    if (raw && /\d{6,}/.test(raw)) {
+      return raw.slice(0, 64)
+    }
+  }
+  return null
+}
+
+export function formatDuplicateSummary(hit: DuplicateHit): string {
+  const kindLabel = hit.kind === 'income' ? '收入' : hit.kind === 'transfer' ? '转账' : '支出'
+  const yuan = (hit.amountCents / 100).toFixed(2)
+  const parts = [`${hit.occurredOn}`, `${kindLabel} ¥${yuan}`]
+  if (hit.categoryName) parts.push(hit.categoryName)
+  if (hit.note) parts.push(hit.note.slice(0, 24))
+  return parts.join(' · ')
+}
+
+export async function findDuplicateTransaction(candidate: DedupeCandidate): Promise<DuplicateHit | null> {
+  await ensureExternalOrderColumn()
+
+  // 第一层：外部订单号精准去重
+  const orderNo = candidate.externalOrderNo?.trim()
+  if (orderNo) {
+    const exactRows = (await sql()`
+      select
+        t.id,
+        t.kind,
+        t.amount_cents,
+        t.occurred_on::text as occurred_on,
+        t.note,
+        t.external_order_no,
+        c.name as category_name,
+        a.name as account_name
+      from transactions t
+      left join categories c on c.id = t.category_id
+      left join accounts a on a.id = t.account_id
+      where t.external_order_no = ${orderNo}
+      limit 1
+    `) as Array<Record<string, unknown>>
+
+    const row = exactRows[0]
+    if (row) {
+      return {
+        id: String(row.id),
+        kind: String(row.kind),
+        amountCents: Number(row.amount_cents),
+        occurredOn: String(row.occurred_on),
+        categoryName: row.category_name ? String(row.category_name) : null,
+        accountName: row.account_name ? String(row.account_name) : null,
+        note: String(row.note ?? ''),
+        externalOrderNo: row.external_order_no ? String(row.external_order_no) : null,
+        reason: 'order_no',
+      }
+    }
+  }
+
+  // 第二层：同类型 + 同金额 + 同日期 兜底软查重
+  const rows = (await sql()`
+    select
+      t.id,
+      t.kind,
+      t.amount_cents,
+      t.occurred_on::text as occurred_on,
+      t.category_id,
+      t.account_id,
+      t.note,
+      t.external_order_no,
+      c.name as category_name,
+      a.name as account_name
+    from transactions t
+    left join categories c on c.id = t.category_id
+    left join accounts a on a.id = t.account_id
+    where t.kind = ${candidate.kind}
+      and t.amount_cents = ${candidate.amountCents}
+      and t.occurred_on = ${candidate.occurredOn}::date
+    order by t.created_at desc
+    limit 20
+  `) as Array<Record<string, unknown>>
+
+  const normCandidate = normalizeNote(candidate.note)
+
+  for (const row of rows) {
+    const normExisting = normalizeNote(row.note ? String(row.note) : '')
+    const sameNote = normCandidate !== '' && normExisting !== '' && normCandidate === normExisting
+    const sameCatAndAcc =
+      Boolean(candidate.categoryId) &&
+      row.category_id === candidate.categoryId &&
+      (candidate.accountId ?? null) === (row.account_id ?? null)
+
+    if (sameNote || sameCatAndAcc) {
+      return {
+        id: String(row.id),
+        kind: String(row.kind),
+        amountCents: Number(row.amount_cents),
+        occurredOn: String(row.occurred_on),
+        categoryName: row.category_name ? String(row.category_name) : null,
+        accountName: row.account_name ? String(row.account_name) : null,
+        note: String(row.note ?? ''),
+        externalOrderNo: row.external_order_no ? String(row.external_order_no) : null,
+        reason: 'similar',
+      }
+    }
+  }
+
+  return null
+}
+
+export async function setTransactionExternalOrderNo(txnId: string, orderNo: string | null): Promise<void> {
+  if (!orderNo) return
+  await ensureExternalOrderColumn()
+  await sql()`
+    update transactions set external_order_no = ${orderNo} where id = ${txnId}
+  `
+}

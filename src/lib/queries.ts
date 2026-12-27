@@ -28,6 +28,7 @@ export interface TransactionInput {
   accountId?: string | null
   toAccountId?: string | null
   note?: string
+  allowDuplicate?: boolean
 }
 
 export interface AccountInput {

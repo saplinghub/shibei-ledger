@@ -251,7 +251,16 @@ async function save(): Promise<void> {
       })
       toast.success(online.value ? '已修改' : '已修改，联网后同步')
     } else {
-      await queries.createTransaction(payload)
+      try {
+        await queries.createTransaction(payload)
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'possible_duplicate') {
+          if (!window.confirm(`${err.message}\n\n确认要仍然记一笔吗？`)) return
+          await queries.createTransaction({ ...payload, allowDuplicate: true })
+        } else {
+          throw err
+        }
+      }
       toast.success(online.value ? '已记下' : '已记下，联网后同步')
     }
 

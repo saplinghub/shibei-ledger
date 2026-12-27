@@ -13,6 +13,9 @@ import { useLedgerStore } from '@/stores/ledger'
 
 interface OcrImageResult {
   saved: boolean
+  duplicate?: boolean
+  duplicateReason?: 'order_no' | 'similar' | null
+  orderNo?: string | null
   ocrText: string
   summary: string
 }
@@ -101,22 +104,34 @@ function onPaste(event: ClipboardEvent): void {
   }
 }
 
-async function submit(dryRun: boolean): Promise<void> {
+async function submit(dryRun: boolean, allowDuplicate = false): Promise<void> {
   if (!compressedBase64.value) return
   loading.value = true
   error.value = null
   try {
     const res = await apiFetch<OcrImageResult>('/api/transactions/ocr-image', {
       method: 'POST',
-      body: JSON.stringify({ imageBase64: compressedBase64.value, dryRun }),
+      body: JSON.stringify({ imageBase64: compressedBase64.value, dryRun, allowDuplicate }),
       signal: AbortSignal.timeout(30_000),
     })
     result.value = res
     if (res.saved) {
       ledger.touch()
       toast.success(res.summary)
+    } else if (res.duplicate) {
+      toast.warning(res.summary)
     }
   } catch (err) {
+    if (err && typeof err === 'object' && 'code' in err && (err as { code?: string }).code === 'possible_duplicate') {
+      const message = err instanceof Error ? err.message : '检测到疑似重复账目'
+      if (window.confirm(`${message}\n\n确认要仍然记一笔吗？`)) {
+        loading.value = false
+        await submit(false, true)
+        return
+      }
+      error.value = message
+      return
+    }
     error.value = err instanceof Error ? err.message : '识图记账失败，请稍后重试。'
   } finally {
     loading.value = false
@@ -225,6 +240,9 @@ onUnmounted(() => window.removeEventListener('paste', onPaste))
 
           <div v-if="result" class="mt-3 space-y-2 border-t border-rule-soft pt-3">
             <p class="text-[0.875rem] font-medium text-ink">{{ result.summary }}</p>
+            <p v-if="result.orderNo" class="font-mono text-[0.6875rem] text-ink-faint">
+              单号：{{ result.orderNo }}
+            </p>
             <details class="text-[0.75rem] text-ink-soft">
               <summary class="cursor-pointer">查看百度 OCR 识别文字</summary>
               <pre class="mt-1.5 max-h-36 overflow-auto whitespace-pre-wrap rounded bg-paper-sunk p-2 font-mono text-[0.6875rem]">{{ result.ocrText }}</pre>
