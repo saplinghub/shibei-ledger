@@ -54,6 +54,7 @@ const dayIncome = computed(() => props.group.incomeCents)
           :note="transaction.note || null"
           :amount-cents="transaction.amountCents"
           :kind="transaction.kind"
+          :icon="transaction.categoryIcon"
         />
       </button>
     </div>

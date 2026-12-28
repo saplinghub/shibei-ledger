@@ -27,7 +27,7 @@ const text = computed(() => `${signChar.value}${formatYuan(props.amountCents)}`)
   <!-- 反白块：黑底白字，一眼就是「这一行是总数」 -->
   <div
     v-if="variant === 'reverse'"
-    class="-mx-1 flex items-baseline justify-between gap-3 bg-ink px-2 py-2 text-paper"
+    class="ui-total-reverse -mx-1 flex items-baseline justify-between gap-3 bg-ink px-2 py-2 text-paper"
   >
     <span class="text-[0.8125rem] leading-none font-medium tracking-wide">{{ label }}</span>
     <span v-amount-change="text" class="num text-[1.375rem] leading-none font-medium" data-slot="day-total">{{ text }}</span>

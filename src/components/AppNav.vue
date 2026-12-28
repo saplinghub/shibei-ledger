@@ -31,6 +31,7 @@ const itemClass = [
 
 const sideItemClass = [
   'flex items-center gap-3 rounded-[var(--radius-control)] px-3.5 py-2.5 text-[0.875rem]',
+  'ui-side-item',
   'text-paper/65 transition-colors hover:bg-paper/10 hover:text-paper',
   'aria-[current=page]:bg-paper/15 aria-[current=page]:font-medium aria-[current=page]:text-paper',
 ].join(' ')
@@ -43,7 +44,7 @@ const sideItemClass = [
     aria-label="主导航"
   >
     <!-- 导航和手势区共用黑色背景，按钮随安全区下沉。 -->
-    <div class="bg-ink pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    <div class="app-nav-inner bg-ink pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <ul class="mx-auto grid max-w-[25rem] grid-cols-5">
         <li v-for="item in left" :key="item.name">
           <RouterLink :to="{ name: item.name }" :class="itemClass">
@@ -60,7 +61,7 @@ const sideItemClass = [
             @click="openTxnSheet"
           >
             <span
-              class="flex size-[30px] items-center justify-center rounded-full border-[1.5px] border-paper"
+              class="ui-nav-compose flex size-[30px] items-center justify-center rounded-full border-[1.5px] border-paper"
               :class="{ 'nav-compose-open': open }"
             >
               <Plus :size="17" :stroke-width="2.25" aria-hidden="true" />
@@ -81,19 +82,19 @@ const sideItemClass = [
 
   <!-- 桌面端左侧导航栏 -->
   <aside
-    class="fixed inset-y-0 left-0 z-40 hidden w-[220px] flex-col bg-ink px-4 py-6 text-paper lg:flex"
+    class="app-sidebar fixed inset-y-0 left-0 z-40 hidden w-[220px] flex-col bg-ink px-4 py-6 text-paper lg:flex"
     aria-label="桌面侧边导航"
   >
     <div class="px-2 pb-6">
-      <p class="font-mono text-[1.125rem] font-medium tracking-[0.18em] text-paper">拾贝记账</p>
-      <p class="mt-1.5 font-mono text-[0.6875rem] tracking-[0.08em] text-paper/45">
+      <p class="ui-side-title font-mono text-[1.125rem] font-medium tracking-[0.18em] text-paper">拾贝记账</p>
+      <p class="ui-side-meta mt-1.5 font-mono text-[0.6875rem] tracking-[0.08em] text-paper/45">
         DESKTOP · v{{ appVersion }}
       </p>
     </div>
 
     <button
       type="button"
-      class="mb-6 flex w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-paper/35 bg-paper/10 px-3 py-2.5 text-[0.875rem] font-medium text-paper transition-colors hover:bg-paper hover:text-ink"
+      class="ui-side-compose mb-6 flex w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-paper/35 bg-paper/10 px-3 py-2.5 text-[0.875rem] font-medium text-paper transition-colors hover:bg-paper hover:text-ink"
       aria-haspopup="dialog"
       @click="openTxnSheet"
     >
@@ -111,7 +112,7 @@ const sideItemClass = [
       </li>
     </ul>
 
-    <div class="mt-auto border-t border-paper/15 px-2 pt-4">
+    <div class="ui-side-foot mt-auto border-t border-paper/15 px-2 pt-4">
       <p class="font-mono text-[0.6875rem] leading-relaxed text-paper/40">
         按 <span class="text-paper/70">N</span> 快速记账
       </p>

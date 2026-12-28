@@ -19,6 +19,14 @@ function ratio(budget: BudgetDto): number {
   return Math.min(1, budget.spentCents / budget.amountCents)
 }
 
+function toneFor(budget: BudgetDto): 'ok' | 'warn' | 'danger' {
+  if (budget.amountCents <= 0) return 'ok'
+  const r = budget.spentCents / budget.amountCents
+  if (r >= 1) return 'danger'
+  if (r >= 0.8) return 'warn'
+  return 'ok'
+}
+
 function percentValue(budget: BudgetDto): string {
   if (budget.amountCents <= 0) return '—'
   return `${Math.round((budget.spentCents / budget.amountCents) * 100)}%`
@@ -57,6 +65,7 @@ function percentValue(budget: BudgetDto): string {
             class="flex-1"
             :height="6"
             :value="ratio(view.overall)"
+            :tone="toneFor(view.overall)"
             :label="`总预算已用 ${percentValue(view.overall)}`"
           />
           <span class="num w-11 shrink-0 text-right text-[0.75rem] leading-none text-ink-soft">
@@ -89,6 +98,7 @@ function percentValue(budget: BudgetDto): string {
                 class="flex-1"
                 :height="4"
                 :value="ratio(budget)"
+                :tone="toneFor(budget)"
                 :label="`${budget.categoryName} 预算已用 ${percentValue(budget)}`"
               />
               <span class="num w-11 shrink-0 text-right text-[0.75rem] leading-none text-ink-soft">

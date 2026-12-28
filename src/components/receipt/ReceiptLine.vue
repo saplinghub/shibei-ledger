@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 账目明细。金额右对齐，账户与备注在左侧说明行显示。 */
 import { computed } from 'vue'
+import { resolveIcon } from '@/lib/icons'
 import { formatYuan } from '@/lib/money'
 import type { TransactionKind } from '@shared/domain'
 
@@ -14,6 +15,8 @@ const props = defineProps<{
   /** 无符号金额，单位为整数分，显示符号由 kind 决定。 */
   amountCents: number
   kind: TransactionKind
+  /** 可选分类图标名，仅在柔和纸感/现代卡片风格下显示为圆角底托图标 */
+  icon?: string | null
 }>()
 
 /** 支出显示减号，收入显示加号，转账不带符号且不计入收支合计。 */
@@ -30,22 +33,36 @@ const detail = computed(() => {
   if (props.note) parts.push(props.note)
   return parts.join(' · ')
 })
+
+const iconComp = computed(() => resolveIcon(props.icon ?? (props.kind === 'transfer' ? 'ArrowLeftRight' : 'Tag')))
+
+const amountClass = computed(() => {
+  if (props.kind === 'income') return 'font-medium ui-amount-income'
+  if (props.kind === 'expense') return 'ui-amount-expense'
+  return 'text-ink-soft'
+})
 </script>
 
 <template>
-  <div class="py-1.5">
-    <div class="flex items-baseline gap-3">
-      <span class="min-w-0 flex-1 truncate text-[0.9375rem] leading-snug">{{ title }}</span>
-      <span
-        class="num shrink-0 text-[0.9375rem] leading-snug"
-        :class="kind === 'income' ? 'font-medium' : ''"
-      >
-        {{ amountText }}
-      </span>
-    </div>
+  <div class="ui-txn-row flex items-center gap-3 py-1.5">
+    <span
+      class="ui-txn-icon size-9 shrink-0 items-center justify-center"
+      aria-hidden="true"
+    >
+      <component :is="iconComp" :size="17" :stroke-width="1.85" />
+    </span>
 
-    <p v-if="detail" class="mt-0.5 truncate text-[0.75rem] leading-snug text-ink-faint">
-      {{ detail }}
-    </p>
+    <div class="min-w-0 flex-1">
+      <div class="flex items-baseline gap-3">
+        <span class="min-w-0 flex-1 truncate text-[0.9375rem] leading-snug">{{ title }}</span>
+        <span class="num shrink-0 text-[0.9375rem] leading-snug" :class="amountClass">
+          {{ amountText }}
+        </span>
+      </div>
+
+      <p v-if="detail" class="mt-0.5 truncate text-[0.75rem] leading-snug text-ink-faint">
+        {{ detail }}
+      </p>
+    </div>
   </div>
 </template>

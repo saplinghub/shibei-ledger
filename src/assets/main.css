@@ -43,6 +43,13 @@ body.kb-open .app-nav {
   --rule-soft: #eae7e1; /* 更轻的内部线 */
   --perf: #ababab; /* 齿孔虚线的颜色 */
   --stamp: var(--ink); /* 印章与主题点缀色，默认保持黑白克制 */
+  --stamp-fg: var(--paper); /* 强调色背景上的前景色 */
+  --stamp-soft: color-mix(in srgb, var(--stamp) 14%, transparent);
+  --expense: var(--ink);
+  --income: var(--ink);
+  --ok: var(--ink);
+  --warn: var(--ink);
+  --danger: var(--ink);
 
   /* 纸面直角，控件使用圆角。 */
   --radius-paper: 0px;
@@ -96,6 +103,7 @@ body.kb-open .app-nav {
   --rule-soft: #e0d0b8;
   --perf: #a89070;
   --stamp: #7a4b26;
+  --stamp-fg: #fcfaf6;
 }
 
 :root[data-theme='mint'] {
@@ -109,6 +117,7 @@ body.kb-open .app-nav {
   --rule-soft: #dbe8e2;
   --perf: #8ba89c;
   --stamp: #1b6b50;
+  --stamp-fg: #f4faf7;
 }
 
 :root[data-theme='midnight'] {
@@ -122,6 +131,7 @@ body.kb-open .app-nav {
   --rule-soft: #292d34;
   --perf: #4c515c;
   --stamp: #d4a359;
+  --stamp-fg: #121315;
 }
 
 :root[data-theme='midnight'] body::after {
@@ -139,6 +149,68 @@ body.kb-open .app-nav {
   --rule-soft: #efe1d9;
   --perf: #c49b92;
   --stamp: #b83227;
+  --stamp-fg: #fdf7f0;
+}
+
+/* BeeCount 灵感现代配色 */
+:root[data-theme='honey'] {
+  --counter: #f5f4f0;
+  --paper: #ffffff;
+  --paper-sunk: #f4f3ef;
+  --ink: #1f2329;
+  --ink-soft: #4e5969;
+  --ink-faint: #86909c;
+  --rule: #e5e4de;
+  --rule-soft: #f0efe9;
+  --perf: #d5d3ca;
+  --stamp: #f0b429;
+  --stamp-fg: #1f2329;
+  --stamp-soft: #fef6dc;
+}
+
+:root[data-theme='azure'] {
+  --counter: #eef3f8;
+  --paper: #ffffff;
+  --paper-sunk: #f1f5fa;
+  --ink: #17202e;
+  --ink-soft: #4b5c74;
+  --ink-faint: #7d8da3;
+  --rule: #dce5f0;
+  --rule-soft: #eaf0f7;
+  --perf: #c3d2e3;
+  --stamp: #1677ff;
+  --stamp-fg: #ffffff;
+  --stamp-soft: #e8f3ff;
+}
+
+:root[data-theme='sakura'] {
+  --counter: #f7f0f2;
+  --paper: #ffffff;
+  --paper-sunk: #f7f1f3;
+  --ink: #2b1c22;
+  --ink-soft: #634a54;
+  --ink-faint: #927a84;
+  --rule: #eadce2;
+  --rule-soft: #f3eaee;
+  --perf: #d6bec7;
+  --stamp: #d93d6c;
+  --stamp-fg: #ffffff;
+  --stamp-soft: #fdebf0;
+}
+
+:root[data-theme='emerald'] {
+  --counter: #edf5f2;
+  --paper: #ffffff;
+  --paper-sunk: #f0f6f4;
+  --ink: #142622;
+  --ink-soft: #405c55;
+  --ink-faint: #6f8a83;
+  --rule: #d4e4de;
+  --rule-soft: #e6f0ec;
+  --perf: #b7cfc7;
+  --stamp: #0f9d76;
+  --stamp-fg: #ffffff;
+  --stamp-soft: #e4f7f1;
 }
 
 /* 原始变量保留在 :root，通过 @theme inline 映射，避免被 Tailwind 裁剪。 */
@@ -153,6 +225,10 @@ body.kb-open .app-nav {
   --color-rule-soft: var(--rule-soft);
   --color-perf: var(--perf);
   --color-stamp: var(--stamp);
+  --color-stamp-fg: var(--stamp-fg);
+  --color-stamp-soft: var(--stamp-soft);
+  --color-expense: var(--expense);
+  --color-income: var(--income);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -804,4 +880,381 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
   .nav-action[aria-current='page'] svg,
   .nav-compose-open,
   [data-slot='button']:active:not(:disabled) { transform: none; }
+}
+
+/* ==========================================================================
+ * 界面风格覆写（与配色主题正交，可自由混搭）
+ * - 默认（无 data-ui-style）：经典小票（原样保留）
+ * - soft：柔和纸感（微圆角、去撕边、柔投影）
+ * - card：现代卡片（参考 BeeCount：大圆角白卡、现代无衬线、悬浮胶囊导航、语义配色）
+ * ========================================================================== */
+
+/* 默认经典小票下隐藏新增的辅助视觉元素，保持像素级一致 */
+.ui-txn-icon {
+  display: none;
+}
+
+/* ── 风格：柔和纸感（soft） ── */
+:root[data-ui-style='soft'] {
+  --radius-paper: 14px;
+  --radius-control: 10px;
+  --tooth-h: 0px;
+}
+
+:root[data-ui-style='soft'] body::after {
+  opacity: 0.35;
+}
+
+:root[data-ui-style='soft'] .receipt-paper {
+  --paper-tear-top: 0px;
+  --paper-tear-bottom: 0px;
+  border: 1px solid color-mix(in srgb, var(--rule) 75%, transparent);
+  filter: none;
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.04),
+    0 8px 24px -8px rgb(15 23 42 / 0.08);
+}
+
+:root[data-ui-style='soft'] .tear::before,
+:root[data-ui-style='soft'] .tear::after,
+:root[data-ui-style='soft'] .tear-t::before,
+:root[data-ui-style='soft'] .tear-b::after,
+:root[data-ui-style='soft'] [data-slot='sheet-content'][data-side='bottom']::before {
+  display: none;
+}
+
+:root[data-ui-style='soft'] [data-slot='sheet-content'][data-side='bottom'] {
+  border-top: 1px solid var(--rule);
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -10px 32px rgb(15 23 42 / 0.12);
+}
+
+:root[data-ui-style='soft'] [data-slot='dialog-content'],
+:root[data-ui-style='soft'] [data-slot='alert-dialog-content'],
+:root[data-ui-style='soft'] [data-slot='popover-content'],
+:root[data-ui-style='soft'] [data-slot='dropdown-menu-content'],
+:root[data-ui-style='soft'] [data-slot='select-content'] {
+  border-radius: 16px;
+  border-color: var(--rule);
+  box-shadow: 0 12px 36px rgb(15 23 42 / 0.14);
+}
+
+:root[data-ui-style='soft'] .ink-bar {
+  border-radius: 999px;
+}
+
+:root[data-ui-style='soft'] .ink-bar__fill {
+  background: var(--stamp);
+  border-radius: 999px;
+}
+
+:root[data-ui-style='soft'] .ui-txn-icon {
+  display: inline-flex;
+  background-color: var(--paper-sunk);
+  color: var(--ink-soft);
+  border-radius: 10px;
+}
+
+/* ── 风格：现代卡片（card，参考 BeeCount） ── */
+:root[data-ui-style='card'] {
+  --radius-paper: 20px;
+  --radius-control: 12px;
+  --tooth-h: 0px;
+
+  --expense: var(--ink);
+  --income: #0e9f6e;
+  --ok: #0e9f6e;
+  --warn: #d97706;
+  --danger: #dc2626;
+
+  /* 现代清爽无衬线，数字沿用 IBM Plex Mono 保证等宽对齐 */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans',
+    'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono:
+    'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas,
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', monospace;
+}
+
+:root[data-ui-style='card'].dark {
+  --income: #34d399;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --danger: #f87171;
+}
+
+:root[data-ui-style='card'] html,
+:root[data-ui-style='card'] {
+  background-color: var(--counter);
+}
+
+:root[data-ui-style='card'] body::before {
+  background-image: none;
+  background-color: var(--counter);
+}
+
+:root[data-ui-style='card'] body::after {
+  opacity: 0 !important;
+  animation: none !important;
+}
+
+:root[data-ui-style='card'] .receipt-paper {
+  --paper-tear-top: 0px;
+  --paper-tear-bottom: 0px;
+  border: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);
+  filter: none;
+  box-shadow:
+    0 2px 6px rgb(15 23 42 / 0.03),
+    0 10px 28px -10px rgb(15 23 42 / 0.08);
+}
+
+:root[data-ui-style='card'] .tear::before,
+:root[data-ui-style='card'] .tear::after,
+:root[data-ui-style='card'] .tear-t::before,
+:root[data-ui-style='card'] .tear-b::after,
+:root[data-ui-style='card'] [data-slot='sheet-content'][data-side='bottom']::before {
+  display: none;
+}
+
+:root[data-ui-style='card'] .perf {
+  background-image: none;
+  background-color: var(--rule-soft);
+}
+
+:root[data-ui-style='card'] .rule-double {
+  border-top: 1px solid var(--rule-soft);
+}
+
+:root[data-ui-style='card'] .receipt-label {
+  font-family: var(--font-sans);
+  letter-spacing: 0.06em;
+  font-weight: 500;
+}
+
+:root[data-ui-style='card'] .machine {
+  font-family: var(--font-sans);
+  letter-spacing: 0.02em;
+}
+
+/* 现代卡片中的结余反白块改为柔和强调色卡片 */
+:root[data-ui-style='card'] .ui-total-reverse {
+  margin-inline: 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 14px;
+  background-color: var(--stamp-soft);
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--stamp) 28%, transparent);
+}
+
+/* 交易列表项圆角图标底托与语义着色 */
+:root[data-ui-style='card'] .ui-txn-icon {
+  display: inline-flex;
+  background-color: var(--paper-sunk);
+  color: var(--ink-soft);
+  border-radius: 12px;
+}
+
+:root[data-ui-style='card'] .ui-txn-row {
+  border-radius: 12px;
+  padding-inline: 0.375rem;
+  margin-inline: -0.375rem;
+  transition: background-color 160ms var(--ease-out);
+}
+
+:root[data-ui-style='card'] .ui-txn-row:hover {
+  background-color: color-mix(in srgb, var(--paper-sunk) 70%, transparent);
+}
+
+:root[data-ui-style='card'] .ui-amount-income {
+  color: var(--income);
+}
+
+:root[data-ui-style='card'] .ui-amount-expense {
+  color: var(--expense);
+}
+
+/* 圆角胶囊进度条 + 语义色 */
+:root[data-ui-style='card'] .ink-bar {
+  border-radius: 999px;
+}
+
+:root[data-ui-style='card'] .ink-bar__fill {
+  background: var(--stamp);
+  border-radius: 999px;
+}
+
+:root[data-ui-style='card'] .ink-bar[data-tone='ok'] .ink-bar__fill {
+  background: var(--ok);
+}
+
+:root[data-ui-style='card'] .ink-bar[data-tone='warn'] .ink-bar__fill {
+  background: var(--warn);
+}
+
+:root[data-ui-style='card'] .ink-bar[data-tone='danger'] .ink-bar__fill {
+  background: var(--danger);
+}
+
+:root[data-ui-style='card'] [data-slot='progress'] {
+  border-radius: 999px;
+}
+
+:root[data-ui-style='card'] [data-slot='progress-indicator'] {
+  background-color: var(--stamp);
+  border-radius: 999px;
+}
+
+:root[data-ui-style='card'] [data-slot='skeleton'] {
+  border-radius: 12px;
+}
+
+/* 弹窗 / 底部 Sheet：大圆角无撕边 */
+:root[data-ui-style='card'] [data-slot='sheet-content'][data-side='bottom'] {
+  border-top: none;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -12px 40px rgb(15 23 42 / 0.14);
+}
+
+:root[data-ui-style='card'] [data-slot='dialog-content'],
+:root[data-ui-style='card'] [data-slot='alert-dialog-content'],
+:root[data-ui-style='card'] [data-slot='popover-content'],
+:root[data-ui-style='card'] [data-slot='dropdown-menu-content'],
+:root[data-ui-style='card'] [data-slot='select-content'],
+:root[data-ui-style='card'] [data-slot='command'] {
+  border-radius: 18px;
+  border-color: color-mix(in srgb, var(--rule) 75%, transparent);
+  box-shadow: 0 16px 48px rgb(15 23 42 / 0.16);
+}
+
+/* 标签页：现代胶囊分段高亮 */
+:root[data-ui-style='card'] [data-slot='tabs-list'] {
+  gap: 0.25rem;
+  border-bottom: none;
+  background-color: var(--paper-sunk);
+  border-radius: 12px;
+  padding: 0.25rem;
+}
+
+:root[data-ui-style='card'] [data-slot='tabs-trigger'] {
+  flex: 1 1 auto;
+  border-bottom: none;
+  border-radius: 9px;
+  padding: 0.375rem 0.75rem;
+  color: var(--ink-soft);
+}
+
+:root[data-ui-style='card'] [data-slot='tabs-trigger'][data-state='active'] {
+  background-color: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgb(15 23 42 / 0.08);
+}
+
+/* 手机端悬浮胶囊毛玻璃底部导航栏（参考 BeeCount） */
+:root[data-ui-style='card'] .app-nav {
+  background-color: transparent !important;
+  padding: 0 0.875rem calc(0.5rem + env(safe-area-inset-bottom, 0px)) !important;
+  pointer-events: none;
+}
+
+:root[data-ui-style='card'] .app-nav-inner {
+  pointer-events: auto;
+  max-width: 24.5rem;
+  margin-inline: auto;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--paper) 90%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid color-mix(in srgb, var(--rule) 65%, transparent);
+  box-shadow:
+    0 2px 6px rgb(15 23 42 / 0.06),
+    0 12px 30px -8px rgb(15 23 42 / 0.16);
+  padding: 0.25rem 0.375rem;
+}
+
+:root[data-ui-style='card'] .app-nav .nav-action {
+  height: 3.375rem;
+  gap: 0.2rem;
+  border-radius: 999px;
+  color: var(--ink-faint);
+}
+
+:root[data-ui-style='card'] .app-nav .nav-action[aria-current='page'] {
+  color: var(--ink);
+  background-color: var(--stamp-soft);
+}
+
+:root[data-ui-style='card'] .app-nav .nav-action[aria-current='page'] svg {
+  color: var(--stamp);
+}
+
+:root[data-ui-style='card'] .app-nav .ui-nav-compose {
+  width: 28px;
+  height: 28px;
+  background-color: var(--stamp);
+  border-color: var(--stamp);
+  color: var(--stamp-fg);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--stamp) 38%, transparent);
+}
+
+/* 桌面端清爽纸面侧栏 */
+:root[data-ui-style='card'] .app-sidebar {
+  background-color: var(--paper);
+  color: var(--ink);
+  border-right: 1px solid var(--rule-soft);
+}
+
+:root[data-ui-style='card'] .app-sidebar .ui-side-title {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+
+:root[data-ui-style='card'] .app-sidebar .ui-side-meta {
+  color: var(--ink-faint);
+}
+
+:root[data-ui-style='card'] .app-sidebar .ui-side-compose {
+  background-color: var(--stamp);
+  border-color: var(--stamp);
+  color: var(--stamp-fg);
+  box-shadow: 0 4px 14px -2px color-mix(in srgb, var(--stamp) 42%, transparent);
+}
+
+:root[data-ui-style='card'] .app-sidebar .ui-side-compose:hover {
+  filter: brightness(0.96);
+  background-color: var(--stamp);
+  color: var(--stamp-fg);
+}
+
+:root[data-ui-style='card'] .app-sidebar .ui-side-item {
+  color: var(--ink-soft);
+  border-radius: 12px;
+}
+
+:root[data-ui-style='card'] .app-sidebar .ui-side-item:hover {
+  background-color: var(--paper-sunk);
+  color: var(--ink);
+}
+
+:root[data-ui-style='card'] .app-sidebar .ui-side-item[aria-current='page'] {
+  background-color: var(--stamp-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+:root[data-ui-style='card'] .app-sidebar .ui-side-item[aria-current='page'] svg {
+  color: var(--stamp);
+}
+
+:root[data-ui-style='card'] .app-sidebar .ui-side-foot {
+  border-top-color: var(--rule-soft);
+}
+
+:root[data-ui-style='card'] .app-sidebar .ui-side-foot p {
+  color: var(--ink-faint);
+}
+
+:root[data-ui-style='card'] .app-sidebar .ui-side-foot span {
+  color: var(--ink);
 }

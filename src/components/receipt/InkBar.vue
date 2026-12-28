@@ -8,13 +8,15 @@ withDefaults(
     height?: number
     /** 图表的无障碍说明。 */
     label?: string
+    /** 现代卡片风格下的语义色调，经典小票下仍保持炭黑墨色 */
+    tone?: 'default' | 'ok' | 'warn' | 'danger'
   }>(),
-  { height: 6, label: '' },
+  { height: 6, label: '', tone: 'default' },
 )
 </script>
 
 <template>
-  <div class="ink-bar" :style="{ height: `${height}px` }">
+  <div class="ink-bar" :data-tone="tone" :style="{ height: `${height}px` }">
     <div class="ink-bar__track" />
     <div
       class="ink-bar__fill"

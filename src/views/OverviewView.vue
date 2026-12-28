@@ -241,6 +241,7 @@ onMounted(() => {
               :note="transaction.note || null"
               :amount-cents="transaction.amountCents"
               :kind="transaction.kind"
+              :icon="transaction.categoryIcon"
             />
           </button>
         </div>
@@ -303,6 +304,7 @@ onMounted(() => {
                 :note="transaction.note || null"
                 :amount-cents="transaction.amountCents"
                 :kind="transaction.kind"
+                :icon="transaction.categoryIcon"
               />
             </button>
           </div>
