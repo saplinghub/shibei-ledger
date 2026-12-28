@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Shibei" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/shibei_ink</item>
+        <item name="colorOnPrimary">@color/shibei_paper</item>
+        <item name="android:windowBackground">@color/shibei_counter</item>
+        <item name="android:statusBarColor">@color/shibei_counter</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/shibei_ink</item>
+    </style>
+
+    <style name="Theme.Shibei.Translucent" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>

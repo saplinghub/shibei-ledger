@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="setup"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_preferences"
+        android:shortcutShortLabel="@string/shortcut_settings"
+        android:shortcutLongLabel="@string/shortcut_settings_long">
+        <intent
+            android:action="com.shibei.ledger.ACTION_OPEN_SETUP"
+            android:targetPackage="com.shibei.ledger"
+            android:targetClass="com.shibei.ledger.MainActivity" />
+    </shortcut>
+</shortcuts>
