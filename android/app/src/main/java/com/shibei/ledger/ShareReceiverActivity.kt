@@ -5,12 +5,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import java.io.File
 import kotlin.concurrent.thread
 
 /**
  * 透明分享接收器：专为小米 / HyperOS 截屏分享面板设计。
- * 收到 ACTION_SEND（图片类型）后立即转交 OcrUploadService 前台服务处理，
- * 确保即使 Activity 立刻 finish() 也不会被系统冻结，完成后弹出高优先级结果通知与 Toast。
+ * 在 Activity 仍持有系统临时授权期间立即将图片单次拷贝到私有缓存文件，
+ * 再转交 OcrUploadService 前台服务上传，彻底避免跨组件丢失 content:// 读取权限。
  */
 class ShareReceiverActivity : AppCompatActivity() {
 
@@ -32,9 +33,25 @@ class ShareReceiverActivity : AppCompatActivity() {
             return
         }
 
-        try {
-            OcrUploadService.enqueue(this, imageUri)
+        val cachedFile = try {
+            copySharedImageToCache(imageUri)
         } catch (e: Exception) {
+            val detail = e.message?.takeIf { it.isNotBlank() } ?: "无法读取分享的图片"
+            NotificationHelper.showOcrResult(
+                context = applicationContext,
+                notificationId = (System.currentTimeMillis() % 100_000).toInt(),
+                title = "拾贝记账 · 读取图片失败",
+                body = detail,
+                tone = ResultTone.ERROR,
+            )
+            NotificationHelper.showToast(applicationContext, "拾贝记账：$detail")
+            finish()
+            return
+        }
+
+        try {
+            OcrUploadService.enqueueFile(this, cachedFile)
+        } catch (_: Exception) {
             // 极端情况下前台服务受限时降级为直接上传 + 结果通知 + Toast 兜底
             val appContext = applicationContext
             val serverUrl = config.serverUrl
@@ -43,7 +60,7 @@ class ShareReceiverActivity : AppCompatActivity() {
             NotificationHelper.showToast(appContext, "拾贝记账：正在识别账单…", longDuration = false)
             thread {
                 try {
-                    val dataUrl = ApiClient.compressUriToDataUrl(appContext, imageUri)
+                    val dataUrl = ApiClient.compressFileToDataUrl(cachedFile)
                     val res = ApiClient.uploadOcrImage(
                         serverUrl = serverUrl,
                         accessKey = accessKey,
@@ -75,12 +92,30 @@ class ShareReceiverActivity : AppCompatActivity() {
                         tone = ResultTone.ERROR,
                     )
                     NotificationHelper.showToast(appContext, "拾贝记账失败：$detail")
+                } finally {
+                    runCatching { cachedFile.delete() }
                 }
             }
         }
 
-        // 立刻结束透明 Activity，用户继续停留在微信 / 支付宝 / 相册
+        // 拷贝已完成，立刻结束透明 Activity，用户继续停留在微信 / 支付宝 / 相册
         finish()
+    }
+
+    private fun copySharedImageToCache(uri: Uri): File {
+        val dir = File(cacheDir, "shared_ocr").apply { mkdirs() }
+        val target = File(dir, "img_${System.currentTimeMillis()}.tmp")
+        val bytes = contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: run {
+            runCatching { target.delete() }
+            throw IllegalStateException("无法读取分享的图片（系统未授予读取权限）")
+        }
+        if (bytes <= 0L || target.length() <= 0L) {
+            runCatching { target.delete() }
+            throw IllegalStateException("分享的图片内容为空")
+        }
+        return target
     }
 
     private fun extractImageUri(intent: Intent?): Uri? {

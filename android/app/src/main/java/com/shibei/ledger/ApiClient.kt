@@ -69,10 +69,30 @@ object ApiClient {
 
     /** 将系统分享的图片 URI 读取并等比压缩为 <=1600px JPEG 的 data URL */
     fun compressUriToDataUrl(context: Context, uri: Uri): String {
+        val tempFile = java.io.File(context.cacheDir, "ocr_tmp_${System.currentTimeMillis()}.img")
+        try {
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                tempFile.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw IllegalStateException("无法读取分享的图片（系统未授予读取权限）")
+            if (copied <= 0L || tempFile.length() <= 0L) {
+                throw IllegalStateException("分享的图片内容为空")
+            }
+            return compressFileToDataUrl(tempFile)
+        } finally {
+            runCatching { tempFile.delete() }
+        }
+    }
+
+    /** 将本地临时图片文件等比压缩为 <=1600px JPEG 的 data URL（支持大分辨率降采样） */
+    fun compressFileToDataUrl(file: java.io.File): String {
+        if (!file.exists() || file.length() <= 0L) {
+            throw IllegalStateException("临时图片文件不存在或为空")
+        }
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, boundsOpts)
-        } ?: throw IllegalStateException("无法读取分享的图片")
+        BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+        if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+            throw IllegalStateException("无法解析图片格式（可能不受支持）")
+        }
 
         var sampleSize = 1
         while (boundsOpts.outWidth / sampleSize > MAX_IMAGE_WIDTH * 2) {
@@ -80,9 +100,8 @@ object ApiClient {
         }
 
         val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, decodeOpts)
-        } ?: throw IllegalStateException("无法解码图片内容")
+        val raw = BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+            ?: throw IllegalStateException("无法解码图片内容")
 
         val scaled = if (raw.width > MAX_IMAGE_WIDTH) {
             val ratio = MAX_IMAGE_WIDTH.toFloat() / raw.width.toFloat()
