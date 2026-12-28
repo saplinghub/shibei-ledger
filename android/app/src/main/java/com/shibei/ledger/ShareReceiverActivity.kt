@@ -4,15 +4,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
  * 透明分享接收器：专为小米 / HyperOS 截屏分享面板设计。
- * 收到 ACTION_SEND（图片类型）后直接在后台压缩图片并调用 /api/transactions/ocr-image，
- * 完成后弹 Toast + 系统通知（点击通知直达对应账单详情 ?txn=<id>），不打断用户当前应用。
+ * 收到 ACTION_SEND（图片类型）后立即转交 OcrUploadService 前台服务处理，
+ * 确保即使 Activity 立刻 finish() 也不会被系统冻结，完成后弹出高优先级结果通知与 Toast。
  */
 class ShareReceiverActivity : AppCompatActivity() {
 
@@ -21,7 +19,7 @@ class ShareReceiverActivity : AppCompatActivity() {
 
         val config = AppConfig(this)
         if (!config.isConfigured()) {
-            Toast.makeText(this, "请先打开拾贝记账配置服务器地址与访问密钥", Toast.LENGTH_LONG).show()
+            NotificationHelper.showToast(this, "请先打开拾贝记账配置服务器地址与访问密钥")
             startActivity(Intent(this, SetupActivity::class.java))
             finish()
             return
@@ -29,56 +27,55 @@ class ShareReceiverActivity : AppCompatActivity() {
 
         val imageUri = extractImageUri(intent)
         if (imageUri == null) {
-            Toast.makeText(this, "未读取到分享的图片", Toast.LENGTH_SHORT).show()
+            NotificationHelper.showToast(this, "拾贝记账：未读取到分享的图片")
             finish()
             return
         }
 
-        val appContext = applicationContext
-        val notificationId = notifCounter.incrementAndGet()
-        val serverUrl = config.serverUrl
-        val accessKey = config.accessKey
-        val dryRun = !config.silentShare
-
-        Toast.makeText(appContext, "拾贝记账：正在识别账单…", Toast.LENGTH_SHORT).show()
-        NotificationHelper.showOcrResult(
-            context = appContext,
-            notificationId = notificationId,
-            title = "拾贝记账 · 正在识别",
-            body = "正在上传截图并解析账单信息…",
-        )
-
-        thread {
-            try {
-                val dataUrl = ApiClient.compressUriToDataUrl(appContext, imageUri)
-                val res = ApiClient.uploadOcrImage(
-                    serverUrl = serverUrl,
-                    accessKey = accessKey,
-                    imageDataUrl = dataUrl,
-                    dryRun = dryRun,
-                )
-
-                val (title, body) = when {
-                    res.errorMessage != null -> "拾贝记账 · 识别失败" to res.errorMessage
-                    res.duplicate -> "拾贝记账 · 疑似重复" to res.summary
-                    res.saved -> "拾贝记账 · 已入账" to res.summary
-                    else -> "拾贝记账 · 预览识别结果" to res.summary
+        try {
+            OcrUploadService.enqueue(this, imageUri)
+        } catch (e: Exception) {
+            // 极端情况下前台服务受限时降级为直接上传 + 结果通知 + Toast 兜底
+            val appContext = applicationContext
+            val serverUrl = config.serverUrl
+            val accessKey = config.accessKey
+            val dryRun = !config.silentShare
+            NotificationHelper.showToast(appContext, "拾贝记账：正在识别账单…", longDuration = false)
+            thread {
+                try {
+                    val dataUrl = ApiClient.compressUriToDataUrl(appContext, imageUri)
+                    val res = ApiClient.uploadOcrImage(
+                        serverUrl = serverUrl,
+                        accessKey = accessKey,
+                        imageDataUrl = dataUrl,
+                        dryRun = dryRun,
+                    )
+                    val (title, body, tone) = when {
+                        res.errorMessage != null -> Triple("拾贝记账 · 识别失败", res.errorMessage, ResultTone.ERROR)
+                        res.duplicate -> Triple("拾贝记账 · 已拦截重复", res.summary, ResultTone.DUPLICATE)
+                        res.saved -> Triple("拾贝记账 · 入账成功", "${res.summary}\n点击查看账单详情", ResultTone.SUCCESS)
+                        else -> Triple("拾贝记账 · 预览结果", res.summary, ResultTone.INFO)
+                    }
+                    NotificationHelper.showOcrResult(
+                        context = appContext,
+                        notificationId = (System.currentTimeMillis() % 100_000).toInt(),
+                        title = title,
+                        body = body,
+                        tone = tone,
+                        transactionId = res.transactionId,
+                    )
+                    NotificationHelper.showToast(appContext, "$title：${res.summary}")
+                } catch (err: Exception) {
+                    val detail = ApiClient.describeError(err)
+                    NotificationHelper.showOcrResult(
+                        context = appContext,
+                        notificationId = (System.currentTimeMillis() % 100_000).toInt(),
+                        title = "拾贝记账 · 识别异常",
+                        body = detail,
+                        tone = ResultTone.ERROR,
+                    )
+                    NotificationHelper.showToast(appContext, "拾贝记账失败：$detail")
                 }
-
-                NotificationHelper.showOcrResult(
-                    context = appContext,
-                    notificationId = notificationId,
-                    title = title,
-                    body = body,
-                    transactionId = res.transactionId,
-                )
-            } catch (e: Exception) {
-                NotificationHelper.showOcrResult(
-                    context = appContext,
-                    notificationId = notificationId,
-                    title = "拾贝记账 · 识别异常",
-                    body = e.message ?: "请检查网络或服务器状态",
-                )
             }
         }
 
@@ -100,9 +97,5 @@ class ShareReceiverActivity : AppCompatActivity() {
             return clip.getItemAt(0).uri
         }
         return null
-    }
-
-    companion object {
-        private val notifCounter = AtomicInteger(1000)
     }
 }

@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        NotificationHelper.ensureChannel(this)
+        NotificationHelper.ensureChannels(this)
         requestNotificationPermissionIfNeeded()
         setupWebView()
         setupBackNavigation()

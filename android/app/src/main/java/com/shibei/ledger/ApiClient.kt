@@ -159,7 +159,13 @@ object ApiClient {
             )
         }
 
-        val errMsg = json?.optString("error")?.ifBlank { null } ?: "识别请求失败（HTTP $code）"
+        val errMsg = json?.optString("error")?.ifBlank { null } ?: when (code) {
+            401 -> "访问密钥无效（HTTP 401），请在连接设置中核对 APP_ACCESS_KEY"
+            400 -> "请求参数或 AI/OCR 配置有误（HTTP 400）"
+            413 -> "截图体积过大（HTTP 413）"
+            in 500..599 -> "服务端处理异常（HTTP $code），请查看容器日志"
+            else -> "识别请求失败（HTTP $code）"
+        }
         return OcrImageResponse(
             saved = false,
             duplicate = false,
@@ -168,6 +174,17 @@ object ApiClient {
             transactionId = null,
             errorMessage = errMsg,
         )
+    }
+
+    fun describeError(e: Exception): String {
+        val msg = e.message?.trim().orEmpty()
+        return when (e) {
+            is java.net.SocketTimeoutException -> "请求超时（识别超过 45 秒），请检查网络或 AI 接口响应速度"
+            is java.net.UnknownHostException -> "无法解析服务器域名，请检查网络或服务器地址"
+            is java.net.ConnectException -> "无法连接到服务器，请确认服务在线"
+            is javax.net.ssl.SSLException -> "HTTPS 证书校验失败，请检查服务器证书是否有效"
+            else -> if (msg.isNotEmpty()) msg else "请检查网络或服务器状态"
+        }
     }
 
     private fun readBody(conn: HttpURLConnection): String {

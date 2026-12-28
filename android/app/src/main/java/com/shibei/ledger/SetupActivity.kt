@@ -1,8 +1,12 @@
 package com.shibei.ledger
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.shibei.ledger.databinding.ActivitySetupBinding
@@ -16,19 +20,66 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySetupBinding
     private lateinit var config: AppConfig
 
+    private val notifPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { refreshNotificationStatus() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivitySetupBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         config = AppConfig(this)
+        NotificationHelper.ensureChannels(this)
 
         binding.inputServerUrl.setText(config.serverUrl)
         binding.inputAccessKey.setText(config.accessKey)
         binding.switchSilentShare.isChecked = config.silentShare
 
+        binding.btnNotifAction.setOnClickListener { onNotifActionClick() }
         binding.btnTest.setOnClickListener { testConnection() }
         binding.btnSave.setOnClickListener { saveAndEnter() }
+        refreshNotificationStatus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshNotificationStatus()
+    }
+
+    private fun refreshNotificationStatus() {
+        val enabled = NotificationHelper.canPostNotifications(this)
+        if (enabled) {
+            binding.notifStatusText.text = "系统通知：已开启（可接收成功/重复/失败横幅）"
+            binding.notifStatusText.setTextColor(ContextCompat.getColor(this, R.color.shibei_ok))
+            binding.btnNotifAction.text = "测试通知"
+        } else {
+            binding.notifStatusText.text = "系统通知：未开启（无法弹出入账结果）"
+            binding.notifStatusText.setTextColor(ContextCompat.getColor(this, R.color.shibei_error))
+            binding.btnNotifAction.text = "去开启"
+        }
+    }
+
+    private fun onNotifActionClick() {
+        if (NotificationHelper.canPostNotifications(this)) {
+            NotificationHelper.showOcrResult(
+                context = this,
+                notificationId = 8888,
+                title = "拾贝记账 · 测试通知",
+                body = "系统通知工作正常！后续分享截图入账后，这里会展示详细成功或失败原因。",
+                tone = ResultTone.SUCCESS,
+            )
+            NotificationHelper.showToast(this, "已发送测试通知，请查看顶部横幅或通知栏", longDuration = false)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            }
+            runCatching { startActivity(intent) }
+        }
     }
 
     private fun testConnection() {

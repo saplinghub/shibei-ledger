@@ -6,5 +6,6 @@
     <color name="shibei_ink_soft">#4A4A4A</color>
     <color name="shibei_accent">#1F2329</color>
     <color name="shibei_ok">#0E9F6E</color>
+    <color name="shibei_warn">#D97706</color>
     <color name="shibei_error">#DC2626</color>
 </resources>
