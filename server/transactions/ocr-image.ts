@@ -14,7 +14,7 @@ import {
   setTransactionOcrMeta,
 } from '../_lib/dedupe.ts'
 import { buildOcrSummary, extractBillFromOcr } from '../_lib/ocr-bill.ts'
-import { todayInAppZone } from '../_lib/period.ts'
+import { nowTimeInAppZone, todayInAppZone } from '../_lib/period.ts'
 import { loadTransaction } from '../_lib/queries.ts'
 import { assertLoginAllowed, recordLoginFailure, recordLoginSuccess } from '../_lib/rate-limit.ts'
 import { ApiError, json, parseBody, route, type ApiRequest, type ApiResponse } from '../_lib/route.ts'
@@ -68,7 +68,6 @@ export default route(
 
       const ocrText = await recognizeImageWithBaiduOcr(input.imageBase64)
       const orderNo = extractOrderNo(ocrText)
-      const occurredTime = extractOccurredTime(ocrText)
       const { categories: activeCategories, accounts: activeAccounts } = await loadActiveCatalog()
       const today = todayInAppZone()
 
@@ -81,6 +80,7 @@ export default route(
         },
         { channel: activeChannel },
       )
+      const occurredTime = extractOccurredTime(ocrText, parsed.occurredOn) ?? nowTimeInAppZone()
 
       const dup = await findDuplicateTransaction({
         kind: parsed.kind,

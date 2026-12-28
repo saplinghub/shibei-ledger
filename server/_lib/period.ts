@@ -55,6 +55,30 @@ export function todayInAppZone(): string {
   return todayInAppTimeZone(process.env.APP_TIME_ZONE ?? 'Asia/Shanghai')
 }
 
+/** 按应用时区取当前 YYYY-MM-DD 与 HH:MM:SS，供记账时间回退与未来时间校验使用。 */
+export function appZoneNowParts(now: Date = new Date(), timeZone: string = process.env.APP_TIME_ZONE ?? 'Asia/Shanghai'): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now)
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00'
+  return {
+    date: `${get('year')}-${get('month')}-${get('day')}`,
+    time: `${get('hour')}:${get('minute')}:${get('second')}`,
+  }
+}
+
+/** 当前应用时区的 HH:MM:SS（无交易时间时用作记账时间）。 */
+export function nowTimeInAppZone(now: Date = new Date(), timeZone?: string): string {
+  return appZoneNowParts(now, timeZone).time
+}
+
 /** 开始日期提前时，生成进度重置为新开始日期的前一天。 */
 export function previousDay(dateKey: string): string {
   const [year, month, day] = dateKey.split('-').map(Number) as [number, number, number]

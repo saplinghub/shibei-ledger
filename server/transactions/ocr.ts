@@ -17,7 +17,7 @@ import {
   buildOcrSummary,
   extractBillFromOcr,
 } from '../_lib/ocr-bill.ts'
-import { todayInAppZone } from '../_lib/period.ts'
+import { nowTimeInAppZone, todayInAppZone } from '../_lib/period.ts'
 import { loadTransaction } from '../_lib/queries.ts'
 import { assertLoginAllowed, recordLoginFailure, recordLoginSuccess } from '../_lib/rate-limit.ts'
 import { ApiError, json, parseBody, route, type ApiRequest, type ApiResponse } from '../_lib/route.ts'
@@ -124,7 +124,7 @@ export default route(
       }
 
       const orderNo = extractOrderNo(finalOcrText)
-      const occurredTime = extractOccurredTime(finalOcrText)
+      const occurredTime = extractOccurredTime(finalOcrText, parsed.occurredOn) ?? nowTimeInAppZone()
 
       if (input.dryRun) {
         const dup = await findDuplicateTransaction({

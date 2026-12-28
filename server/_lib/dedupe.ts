@@ -1,5 +1,6 @@
 /** 账目查重：第一层按外部订单号（external_order_no）精准去重，第二层按同日同额同备注或同分类账户做兜底软查重。 */
 import { sql } from './db.ts'
+import { appZoneNowParts } from './period.ts'
 
 export interface DuplicateHit {
   id: string
@@ -171,16 +172,47 @@ export async function findDuplicateTransaction(candidate: DedupeCandidate): Prom
   return null
 }
 
-/** 从原始 OCR 文本中提取交易时分秒（兼容双栏 OCR 及「2026年12月25日18:15:46」无空格格式） */
-export function extractOccurredTime(ocrText: string): string | null {
-  const datedInline = ocrText.match(/\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?\s*(\d{1,2}:\d{2}(?::\d{2})?)/)
-  if (datedInline?.[1]) return normalizeTime(datedInline[1])
+/** 有效期/券截止时间等上下文里的时间不是交易时间，必须排除。 */
+const EXPIRY_LINE_RE = /(?:请在|有效期|过期|截止|前到店消费|前使用|前消费|可使用至|券码|限时|到期)/
+const DATED_TIME_RE = /(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?\s*(\d{1,2}:\d{2}(?::\d{2})?)/g
+const LABELED_TIME_RE = /(?:支付时间|交易时间|付款时间|到账时间|下单时间|完成时间)[^\d]{0,12}(?:(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?\s*)?(\d{1,2}:\d{2}(?::\d{2})?)/gi
 
-  const labeledTime = ocrText.match(
-    /(?:支付时间|交易时间|付款时间|到账时间|下单时间|完成时间)[^\d]{0,12}(?:\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?\s*)?(\d{1,2}:\d{2}(?::\d{2})?)/i,
-  )
-  if (labeledTime?.[1]) return normalizeTime(labeledTime[1])
+/** 从原始 OCR 文本中提取真实交易时分秒；无效或未来时间返回 null，由调用方回退到记账时间。 */
+export function extractOccurredTime(
+  ocrText: string,
+  occurredOn?: string | null,
+  now: Date = new Date(),
+  timeZone: string = process.env.APP_TIME_ZONE ?? 'Asia/Shanghai',
+): string | null {
+  const expectedDate = occurredOn?.trim() || null
+  const nowParts = appZoneNowParts(now, timeZone)
+  const nowEpoch = Date.parse(`${nowParts.date}T${nowParts.time}Z`)
+  const cleanText = ocrText.split(/\r?\n/).filter((line) => !EXPIRY_LINE_RE.test(line)).join('\n')
 
+  const accept = (dateKey: string | null, rawTime: string): string | null => {
+    if (!dateKey) return null
+    if (expectedDate ? dateKey !== expectedDate : dateKey > nowParts.date) return null
+    const time = normalizeTime(rawTime)
+    const [h, m] = time.split(':').map(Number) as [number, number]
+    if (h > 23 || m > 59) return null
+    // 允许 60 秒时钟误差，但不接受晚于当前时间的「交易时间」
+    if (Date.parse(`${dateKey}T${time}Z`) > nowEpoch + 60_000) return null
+    return time
+  }
+
+  const dateFromMatch = (y?: string, m?: string, d?: string) =>
+    y && m && d ? `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}` : (expectedDate ?? nowParts.date)
+
+  // 优先取明确的支付/交易时间标签
+  for (const match of cleanText.matchAll(LABELED_TIME_RE)) {
+    const time = accept(dateFromMatch(match[1], match[2], match[3]), match[4] ?? '')
+    if (time) return time
+  }
+  // 其次取与交易日期一致的 «YYYY-MM-DD HH:MM[:SS]»
+  for (const match of cleanText.matchAll(DATED_TIME_RE)) {
+    const time = accept(dateFromMatch(match[1], match[2], match[3]), match[4] ?? '')
+    if (time) return time
+  }
   return null
 }
 
