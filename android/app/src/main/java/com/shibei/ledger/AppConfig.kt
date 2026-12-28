@@ -55,6 +55,21 @@ class AppConfig(context: Context) {
         }
 
         private fun createEncryptedPrefs(context: Context): SharedPreferences {
+            return try {
+                buildEncryptedPrefs(context)
+            } catch (_: Exception) {
+                // 部分 Xiaomi / HyperOS 或重装后可能出现 Keystore 密钥异常，先清空旧密文再重试一次
+                runCatching { context.deleteSharedPreferences(PREFS_NAME) }
+                try {
+                    buildEncryptedPrefs(context)
+                } catch (_: Exception) {
+                    // 最终兜底到应用私有 SharedPreferences，避免启动直接闪退
+                    context.getSharedPreferences("${PREFS_NAME}_fallback", Context.MODE_PRIVATE)
+                }
+            }
+        }
+
+        private fun buildEncryptedPrefs(context: Context): SharedPreferences {
             val masterKey = MasterKey.Builder(context)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                 .build()

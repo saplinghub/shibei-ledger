@@ -171,7 +171,9 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         fileUploadCallback?.onReceiveValue(null)
         fileUploadCallback = null
-        binding.webView.destroy()
+        if (::binding.isInitialized) {
+            binding.webView.destroy()
+        }
         super.onDestroy()
     }
 
