@@ -19,6 +19,26 @@ dist-ssr
 .neon-kit
 neon.ts.bak
 
+# 腾讯云部署与生产凭据（绝不入库）
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.ppk
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+.ssh/
+.env.production*
+.env.deploy
+deploy.env
+*.dump
+*.sql.backup
+backup/
+
 # 日志
 logs
 *.log
