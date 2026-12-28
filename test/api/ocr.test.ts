@@ -367,15 +367,16 @@ describe('OCR 账单提示词与结果映射引擎', () => {
       categories: SAMPLE_CATEGORIES,
       accounts: SAMPLE_ACCOUNTS,
     })
-    // system + 三个示例（user/assistant 各三条）+ 本次用户文本。
-    expect(messages).toHaveLength(8)
-    expect(messages.filter((m) => m.role === 'user')).toHaveLength(4)
+    // system + 四个示例（user/assistant 各四条）+ 本次用户文本。
+    expect(messages).toHaveLength(10)
+    expect(messages.filter((m) => m.role === 'user')).toHaveLength(5)
 
-    const bikeSample = messages.at(-3)?.content ?? ''
+    const bikeIdx = messages.findIndex((m) => m.role === 'user' && m.content.includes('已支付 0.99 元'))
+    const bikeSample = messages[bikeIdx]?.content ?? ''
     expect(bikeSample).toContain('卡路里粉碎机')
     expect(bikeSample).toContain('已支付 0.99 元')
     expect(bikeSample).toContain('已省 94.99 元，该卡截至本单共省 8.55 元')
-    const bikeAnswer = parseOcrModelJson(messages.at(-2)?.content ?? '')
+    const bikeAnswer = parseOcrModelJson(messages[bikeIdx + 1]?.content ?? '')
     expect(bikeAnswer).toMatchObject({
       amount: 0.99,
       merchant: '美团单车',
@@ -384,7 +385,7 @@ describe('OCR 账单提示词与结果映射引擎', () => {
       accountName: null,
       categoryPath: '交通 > 单车',
     })
-    expect(messages.at(-2)?.content).not.toContain('"note"')
+    expect(messages[bikeIdx + 1]?.content).not.toContain('"note"')
   })
 
   test('备注由清洗后的商户和商品拼装，模型备注中的优惠或口号不参与', () => {
@@ -658,6 +659,44 @@ describe('OCR 账单提示词与结果映射引擎', () => {
         { ocrText: '', today: '2026-12-05', categories: SAMPLE_CATEGORIES, accounts: SAMPLE_ACCOUNTS },
       ),
     ).toThrow(/转出与转入账户/)
+  })
+
+  test('转给外部收款人被误判为 transfer 时降级为支出并保留收款人', () => {
+    const parsed = resolveOcrBill(
+      parseOcrModelJson(JSON.stringify({
+        isBill: true,
+        kind: 'transfer',
+        amount: 200,
+        accountName: '微信钱包',
+        toAccountName: '张三',
+        paymentMethod: '零钱',
+      })),
+      {
+        ocrText: '转账给张三 200.00 付款方式：零钱',
+        today: '2026-12-28',
+        categories: SAMPLE_CATEGORIES,
+        accounts: SAMPLE_ACCOUNTS,
+      },
+    )
+    expect(parsed.kind).toBe('expense')
+    expect(parsed.merchant).toBe('张三')
+    expect(parsed.note).toContain('张三')
+    expect(parsed.categoryId).toBe('cat-other-exp')
+    expect(parsed.accountId).toBe('acc-wechat')
+    expect(parsed.toAccountId).toBeNull()
+    expect(parsed.toAccountName).toBeNull()
+  })
+
+  test('提示词明确区分本人账户划转与转给他人，并提供外部转账反例', () => {
+    const messages = buildOcrBillMessages({
+      ocrText: '转账给张三 200.00',
+      today: '2026-12-28',
+      categories: SAMPLE_CATEGORIES,
+      accounts: SAMPLE_ACCOUNTS,
+    })
+    const system = messages.find((m) => m.role === 'system')?.content ?? ''
+    expect(system).toContain('收款方是他人时绝不能用 transfer')
+    expect(messages.some((m) => m.content.includes('转账给张三'))).toBe(true)
   })
 
   test('buildOcrSummary 输出适合 iOS 快捷指令通知的简洁摘要', () => {
