@@ -113,16 +113,16 @@ const SYSTEM_PROMPT = `根据 iOS 截图 OCR 文本提取一笔已发生的交�
 【实付金额与日期】
 - 优先取本笔的“实付款、实付金额、实际支付、已支付、已付款、实收、退款到账”金额，包括“已支付 0.99 元”这种不带负号的支出。其次是单笔交易标题下带正负号的金额。已完成订单的“合计、到手”仅在上下文能确认是最终付款时使用。
 - 同一笔明细重复显示金额只取一次。忽略原价、应付金额、优惠、累计省钱、积分、里程、卡尾号和单号。有多个互相冲突的实付金额且无法消歧时返回 isBill:false。
-- amount 填正数，单位元，最多两位小数。kind 为 expense（付款）、income（收款、退款到账）或 transfer（明确的本人账户间划转）。
+- amount 填正数，单位元，最多两位小数。kind 为 expense（付款，包括微信/支付宝「转账给某人」、发红包、还钱给他人）、income（收款、退款到账）或 transfer（仅限明确的本人两个已选账户之间划转，如零钱提现到储蓄卡、支付宝转到微信钱包；收款方是他人时绝不能用 transfer）。
 - occurredOn 取本笔付款、交易或到账日期。缺少这类日期时可取订单的骑行或乘车日期；订单时间只有在能对应到已完成的这笔交易时才用。格式为 YYYY-MM-DD，只有状态栏时刻或日期无法确认时填 null。
 
 【商户、商品与支付方式】
 - 商户 merchant 取实际商户或收款方，商品 item 只写具体商品、服务或行程。两者分别填写，缺少证据填 null。忽略广告、按钮、问卷原句、物流地址、收钱码等通用说明和单号；可纠正明显的 OCR 字形错误，如“闹鱼”→“闲鱼”。
 - 共享单车详情用“本次骑行”的里程或明确起终点作为 item，如“骑行 2km”。“卡路里粉碎机、低碳出行、本次减碳、累计减碳、骑行卡、已省、本单共省”属于活动或统计。只有当前页确有骑行订单证据时，页面评价问题里的“美团电单车”等明确品牌才可用于确认商户，写成“美团单车”等简称。
-- paymentMethod 取本笔实际支付方式，如“某银行储蓄卡（1234）”或“零钱”。accountName 从可选账户挑选，银行和尾号优先匹配，再匹配通用储蓄卡或信用卡。零钱匹配微信钱包，花呗或余额宝匹配支付宝。仅有“在线支付”或未显示扣款方式时，accountName 填 null。toAccountName 仅用于转账，其他情况填 null。
+- paymentMethod 取本笔实际支付方式，如“某银行储蓄卡（1234）”或“零钱”。accountName 从可选账户挑选，银行和尾号优先匹配，再匹配通用储蓄卡或信用卡。零钱匹配微信钱包，花呗或余额宝匹配支付宝。仅有“在线支付”或未显示扣款方式时，accountName 填 null。toAccountName 仅用于本人账户间划转（填【可选账户】里的转入账户名），转给他人时填 null，并把收款人写进 merchant。
 
 【分类】
-- 只选可用分类。按实际商品或服务选有依据的二级分类（格式为“一级分类 > 二级分类”），商品不明时按商户用途选择有依据的一级分类。无法判断或为转账时，categoryPath 填 null。时间、金额和平台名本身不足以推断用途。
+- 只选可用分类。按实际商品或服务选有依据的二级分类（格式为“一级分类 > 二级分类”），商品不明时按商户用途选择有依据的一级分类。仅当 kind 为 transfer 时 categoryPath 填 null；含「转账」字样的支出仍按收款方用途选分类，无法判断时选「其他」。时间、金额和平台名本身不足以推断用途。
 - 生鲜超市、菜市场等生鲜采买，若商品说明为空或仅重复门店名，item 填 null，优先选“买菜、生鲜、食材”等可用的通用子类；没有通用子类则直接选一级“餐饮”。只有明细明确写了苹果、零食等具体商品，才选“水果、零食”等对应子类。平台贴纸、推荐标签和消费时段都不能作为商品依据。
 - 例：某生鲜超市，商品说明仍是店名，可选分类有“餐饮 > 晚餐、水果、零食”和“购物 > 日用品”，则 categoryPath 填“餐饮”。
 - 只有确认购买的是餐食，才按时段细分早午晚餐。单车、公交地铁、网约车匹配对应交通子类。笔记本清灰匹配维修或数码，电热水壶匹配家居家电。
@@ -281,6 +281,44 @@ const FEW_SHOT_ASSISTANT_3 = JSON.stringify({
   confidence: 0.93,
 })
 
+const FEW_SHOT_USER_4 = `当前日期参考：2026-12-28
+
+【可选支出分类】
+- 餐饮 > 早餐、午餐、晚餐
+- 交通 > 打车、公交地铁
+- 其他
+
+【可选收入分类】
+- 其他 > 退款
+
+【可选账户】
+- 微信钱包 (ewallet)
+- 支付宝 (ewallet)
+- 储蓄卡 (debit)
+
+【iOS OCR 原始文本】
+15:00
+转账
+转账给张三
+-200.00
+付款方式：零钱
+2026-12-28 14:58:20
+交易成功`
+
+const FEW_SHOT_ASSISTANT_4 = JSON.stringify({
+  isBill: true,
+  kind: 'expense',
+  amount: 200,
+  occurredOn: '2026-12-28',
+  merchant: '张三',
+  item: null,
+  paymentMethod: '零钱',
+  categoryPath: '其他',
+  accountName: '微信钱包',
+  toAccountName: null,
+  confidence: 0.95,
+})
+
 /** 构造发往大模型的完整提示词消息序列。 */
 export function buildOcrBillMessages(ctx: OcrExtractionContext): ChatMessage[] {
   const userContent = [
@@ -307,6 +345,8 @@ export function buildOcrBillMessages(ctx: OcrExtractionContext): ChatMessage[] {
     { role: 'assistant', content: FEW_SHOT_ASSISTANT_2 },
     { role: 'user', content: FEW_SHOT_USER_3 },
     { role: 'assistant', content: FEW_SHOT_ASSISTANT_3 },
+    { role: 'user', content: FEW_SHOT_USER_4 },
+    { role: 'assistant', content: FEW_SHOT_ASSISTANT_4 },
     { role: 'user', content: userContent },
   ]
 }
@@ -630,7 +670,28 @@ export function resolveOcrBill(
     throw new ApiError(422, '未能从账单文本中识别出有效金额。', 'ocr_parse_failed')
   }
 
-  const kind: TransactionKind = raw.kind
+  const overrideAccount = ctx.overrideAccountId
+    ? ctx.accounts.find((a) => a.id === ctx.overrideAccountId) ?? null
+    : null
+  const defaultAccount = ctx.defaultAccountId
+    ? ctx.accounts.find((a) => a.id === ctx.defaultAccountId) ?? null
+    : null
+  const paymentMethod = raw.paymentMethod?.trim() || null
+  const inferredAccount = raw.kind === 'transfer' || (paymentMethod && !/^在线支付[>＞〉]?$/.test(paymentMethod))
+    ? matchAccountByName(raw.accountName, ctx.accounts) ?? matchAccountByPaymentChannel(paymentMethod, ctx.accounts)
+    : null
+
+  const account = overrideAccount ?? inferredAccount ?? defaultAccount
+  const ownToAccount = raw.kind === 'transfer' ? matchAccountByName(raw.toAccountName, ctx.accounts) : null
+
+  // 模型常把「转给别人」误判为本人账户间划转：收款方不在自己的账户列表里，降级为支出并保留收款人。
+  const externalPayee = raw.kind === 'transfer' && !ownToAccount
+    ? raw.toAccountName?.trim() || null
+    : null
+  const downgradedToExpense = Boolean(externalPayee && account)
+  const kind: TransactionKind = downgradedToExpense ? 'expense' : raw.kind
+  const toAccount = downgradedToExpense ? null : ownToAccount
+
   if (kind === 'expense') {
     const paidAmounts = explicitPaidAmounts(ctx.ocrText)
     if (paidAmounts.size > 1 || (paidAmounts.size === 1 && !paidAmounts.has(amountCents))) {
@@ -645,31 +706,16 @@ export function resolveOcrBill(
   const categoryCatalog = buildCategoryCatalog(ctx.categories)
   const category = resolveCategory(kind, raw.categoryPath, categoryCatalog)
 
-  const overrideAccount = ctx.overrideAccountId
-    ? ctx.accounts.find((a) => a.id === ctx.overrideAccountId) ?? null
-    : null
-  const defaultAccount = ctx.defaultAccountId
-    ? ctx.accounts.find((a) => a.id === ctx.defaultAccountId) ?? null
-    : null
-  const paymentMethod = raw.paymentMethod?.trim() || null
-  const inferredAccount = kind === 'transfer' || (paymentMethod && !/^在线支付[>＞〉]?$/.test(paymentMethod))
-    ? matchAccountByName(raw.accountName, ctx.accounts) ?? matchAccountByPaymentChannel(paymentMethod, ctx.accounts)
-    : null
-
-  const account = overrideAccount ?? inferredAccount ?? defaultAccount
-
-  const toAccount =
-    kind === 'transfer' ? matchAccountByName(raw.toAccountName, ctx.accounts) : null
-
   if (kind === 'transfer' && (!account || !toAccount || account.id === toAccount.id)) {
     throw new ApiError(
       422,
-      '识别为转账，但无法同时确定两个不同的转出与转入账户，请在应用内手工核对。',
+      '识别为转账，但无法确认本人两个不同的转出与转入账户；若收款方是他人，请按支出手工记账。',
       'ocr_parse_failed',
     )
   }
 
-  const merchant = cleanSegments(raw.merchant ?? '', paymentMethod, PAGE_WORD_BLACKLIST) || null
+  const merchantSource = downgradedToExpense ? externalPayee! : (raw.merchant ?? '')
+  const merchant = cleanSegments(merchantSource, paymentMethod, PAGE_WORD_BLACKLIST) || null
   const itemText = cleanSegments(raw.item ?? '', paymentMethod, GENERIC_ITEM_WORDS)
   const item = itemText && itemText !== category?.fullPath && normalizeToken(itemText) !== normalizeToken(merchant ?? '')
     ? itemText
