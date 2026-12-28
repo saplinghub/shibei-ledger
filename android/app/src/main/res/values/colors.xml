@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="shibei_counter">#E8E8E8</color>
+    <color name="shibei_paper">#FCFAF6</color>
+    <color name="shibei_ink">#0A0A0A</color>
+    <color name="shibei_ink_soft">#4A4A4A</color>
+    <color name="shibei_accent">#1F2329</color>
+    <color name="shibei_ok">#0E9F6E</color>
+    <color name="shibei_error">#DC2626</color>
+</resources>

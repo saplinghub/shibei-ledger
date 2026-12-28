@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">拾贝记账</string>
+    <string name="setup_title">连接服务器</string>
+    <string name="setup_subtitle">请输入你自部署的拾贝记账地址与访问密钥。配置仅加密保存在本机，不会上传至第三方。</string>
+    <string name="server_url_label">服务器地址（HTTPS）</string>
+    <string name="server_url_hint">https://ledger.example.com</string>
+    <string name="access_key_label">访问密钥（APP_ACCESS_KEY）</string>
+    <string name="access_key_hint">至少 16 位</string>
+    <string name="silent_share_label">分享截图时静默直接入账</string>
+    <string name="silent_share_desc">开启后，小米截屏分享到拾贝记账会在后台直接识别入账并弹系统通知；关闭后则仅在收到时弹出确认提示。</string>
+    <string name="btn_test_connection">测试连接</string>
+    <string name="btn_save_enter">保存并进入</string>
+    <string name="shortcut_add">记一笔</string>
+    <string name="shortcut_add_long">快速记一笔</string>
+    <string name="shortcut_settings">连接设置</string>
+    <string name="shortcut_settings_long">修改服务器与密钥</string>
+</resources>
